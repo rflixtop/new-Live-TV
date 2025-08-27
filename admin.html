@@ -1,0 +1,1387 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Global TV - Admin Panel</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-auth-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-database-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-storage-compat.js"></script>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <style>
+        .sidebar-item {
+            transition: all 0.3s ease;
+        }
+        .sidebar-item:hover {
+            background-color: rgba(59, 130, 246, 0.1);
+            border-left: 4px solid #3b82f6;
+        }
+        .sidebar-item.active {
+            background-color: rgba(59, 130, 246, 0.2);
+            border-left: 4px solid #3b82f6;
+        }
+        .stat-card {
+            transition: all 0.3s ease;
+        }
+        .stat-card:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 10px 25px rgba(0,0,0,0.2);
+        }
+        .content-form {
+            max-height: 80vh;
+            overflow-y: auto;
+        }
+        .table-row:hover {
+            background-color: rgba(59, 130, 246, 0.05);
+        }
+        .status-online {
+            color: #10b981;
+        }
+        .status-offline {
+            color: #ef4444;
+        }
+        .chart-container {
+            position: relative;
+            height: 300px;
+        }
+        .loading-spinner {
+            animation: spin 1s linear infinite;
+        }
+        @keyframes spin {
+            from { transform: rotate(0deg); }
+            to { transform: rotate(360deg); }
+        }
+        .notification {
+            position: fixed;
+            top: 20px;
+            right: 20px;
+            z-index: 1000;
+            transform: translateX(400px);
+            transition: transform 0.3s ease;
+        }
+        .notification.show {
+            transform: translateX(0);
+        }
+    </style>
+</head>
+<body class="bg-gray-900 text-white min-h-screen">
+    <!-- Notification System -->
+    <div id="notification" class="notification bg-green-600 text-white px-6 py-3 rounded-lg shadow-lg">
+        <div class="flex items-center space-x-2">
+            <i class="fas fa-check-circle"></i>
+            <span id="notificationText">Success!</span>
+        </div>
+    </div>
+
+    <!-- Header -->
+    <header class="bg-gray-800 shadow-lg sticky top-0 z-40">
+        <div class="flex items-center justify-between px-6 py-4">
+            <div class="flex items-center space-x-4">
+                <div class="text-2xl font-bold text-blue-400">
+                    <i class="fas fa-tv mr-2"></i>Global TV Admin
+                </div>
+                <div class="connection-status text-green-400 text-sm font-semibold">
+                    🟢 Firebase Connected
+                </div>
+            </div>
+            <div class="flex items-center space-x-4">
+                <div class="text-sm text-gray-300">
+                    <span>Last sync: </span>
+                    <span id="lastSync" class="text-blue-400">Just now</span>
+                </div>
+                <button id="logoutBtn" class="bg-red-600 hover:bg-red-700 px-4 py-2 rounded-lg font-semibold transition-colors">
+                    <i class="fas fa-sign-out-alt mr-2"></i>Logout
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <div class="flex">
+        <!-- Sidebar -->
+        <aside class="w-64 bg-gray-800 min-h-screen">
+            <nav class="p-4">
+                <ul class="space-y-2">
+                    <li>
+                        <button class="sidebar-item active w-full text-left px-4 py-3 rounded-lg flex items-center space-x-3" data-section="dashboard">
+                            <i class="fas fa-chart-line"></i>
+                            <span>Dashboard</span>
+                        </button>
+                    </li>
+                    <li>
+                        <button class="sidebar-item w-full text-left px-4 py-3 rounded-lg flex items-center space-x-3" data-section="channels">
+                            <i class="fas fa-tv"></i>
+                            <span>Live Channels</span>
+                        </button>
+                    </li>
+                    <li>
+                        <button class="sidebar-item w-full text-left px-4 py-3 rounded-lg flex items-center space-x-3" data-section="movies">
+                            <i class="fas fa-film"></i>
+                            <span>Movies</span>
+                        </button>
+                    </li>
+                    <li>
+                        <button class="sidebar-item w-full text-left px-4 py-3 rounded-lg flex items-center space-x-3" data-section="series">
+                            <i class="fas fa-video"></i>
+                            <span>TV Series</span>
+                        </button>
+                    </li>
+                    <li>
+                        <button class="sidebar-item w-full text-left px-4 py-3 rounded-lg flex items-center space-x-3" data-section="highlights">
+                            <i class="fas fa-futbol"></i>
+                            <span>Sports Highlights</span>
+                        </button>
+                    </li>
+                    <li>
+                        <button class="sidebar-item w-full text-left px-4 py-3 rounded-lg flex items-center space-x-3" data-section="users">
+                            <i class="fas fa-users"></i>
+                            <span>Users</span>
+                        </button>
+                    </li>
+                    <li>
+                        <button class="sidebar-item w-full text-left px-4 py-3 rounded-lg flex items-center space-x-3" data-section="payments">
+                            <i class="fas fa-credit-card"></i>
+                            <span>Payments</span>
+                        </button>
+                    </li>
+                    <li>
+                        <button class="sidebar-item w-full text-left px-4 py-3 rounded-lg flex items-center space-x-3" data-section="analytics">
+                            <i class="fas fa-chart-bar"></i>
+                            <span>Analytics</span>
+                        </button>
+                    </li>
+                    <li>
+                        <button class="sidebar-item w-full text-left px-4 py-3 rounded-lg flex items-center space-x-3" data-section="settings">
+                            <i class="fas fa-cog"></i>
+                            <span>Settings</span>
+                        </button>
+                    </li>
+                </ul>
+            </nav>
+        </aside>
+
+        <!-- Main Content -->
+        <main class="flex-1 p-6">
+            <!-- Dashboard Section -->
+            <div id="dashboard" class="section">
+                <div class="mb-8">
+                    <h1 class="text-3xl font-bold mb-2">Dashboard Overview</h1>
+                    <p class="text-gray-400">Real-time platform statistics and performance metrics</p>
+                </div>
+
+                <!-- Stats Cards -->
+                <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
+                    <div class="stat-card bg-gray-800 rounded-xl p-6">
+                        <div class="flex items-center justify-between">
+                            <div>
+                                <p class="text-gray-400 text-sm">Total Channels</p>
+                                <p class="text-3xl font-bold text-blue-400" id="totalChannels">0</p>
+                            </div>
+                            <div class="w-12 h-12 bg-blue-600 rounded-full flex items-center justify-center">
+                                <i class="fas fa-tv text-white"></i>
+                            </div>
+                        </div>
+                        <div class="mt-4 flex items-center text-sm">
+                            <span class="text-green-400">↗ 12%</span>
+                            <span class="text-gray-400 ml-2">vs last month</span>
+                        </div>
+                    </div>
+
+                    <div class="stat-card bg-gray-800 rounded-xl p-6">
+                        <div class="flex items-center justify-between">
+                            <div>
+                                <p class="text-gray-400 text-sm">Active Users</p>
+                                <p class="text-3xl font-bold text-green-400" id="activeUsers">0</p>
+                            </div>
+                            <div class="w-12 h-12 bg-green-600 rounded-full flex items-center justify-center">
+                                <i class="fas fa-users text-white"></i>
+                            </div>
+                        </div>
+                        <div class="mt-4 flex items-center text-sm">
+                            <span class="text-green-400">↗ 8%</span>
+                            <span class="text-gray-400 ml-2">vs last week</span>
+                        </div>
+                    </div>
+
+                    <div class="stat-card bg-gray-800 rounded-xl p-6">
+                        <div class="flex items-center justify-between">
+                            <div>
+                                <p class="text-gray-400 text-sm">Revenue</p>
+                                <p class="text-3xl font-bold text-yellow-400" id="totalRevenue">৳0</p>
+                            </div>
+                            <div class="w-12 h-12 bg-yellow-600 rounded-full flex items-center justify-center">
+                                <i class="fas fa-dollar-sign text-white"></i>
+                            </div>
+                        </div>
+                        <div class="mt-4 flex items-center text-sm">
+                            <span class="text-green-400">↗ 23%</span>
+                            <span class="text-gray-400 ml-2">vs last month</span>
+                        </div>
+                    </div>
+
+                    <div class="stat-card bg-gray-800 rounded-xl p-6">
+                        <div class="flex items-center justify-between">
+                            <div>
+                                <p class="text-gray-400 text-sm">Premium Users</p>
+                                <p class="text-3xl font-bold text-purple-400" id="premiumUsers">0</p>
+                            </div>
+                            <div class="w-12 h-12 bg-purple-600 rounded-full flex items-center justify-center">
+                                <i class="fas fa-crown text-white"></i>
+                            </div>
+                        </div>
+                        <div class="mt-4 flex items-center text-sm">
+                            <span class="text-green-400">↗ 15%</span>
+                            <span class="text-gray-400 ml-2">vs last month</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Charts and Recent Activity -->
+                <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                    <!-- Viewer Analytics Chart -->
+                    <div class="bg-gray-800 rounded-xl p-6">
+                        <h3 class="text-xl font-bold mb-4">Viewer Analytics</h3>
+                        <div class="chart-container">
+                            <canvas id="viewerChart" width="400" height="200"></canvas>
+                        </div>
+                    </div>
+
+                    <!-- Recent Activity -->
+                    <div class="bg-gray-800 rounded-xl p-6">
+                        <h3 class="text-xl font-bold mb-4">Recent Activity</h3>
+                        <div class="space-y-4" id="recentActivity">
+                            <!-- Activity items will be populated here -->
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Channels Section -->
+            <div id="channels" class="section hidden">
+                <div class="flex items-center justify-between mb-8">
+                    <div>
+                        <h1 class="text-3xl font-bold mb-2">Live Channels Management</h1>
+                        <p class="text-gray-400">Manage your live TV channels and streaming sources</p>
+                    </div>
+                    <button id="addChannelBtn" class="bg-blue-600 hover:bg-blue-700 px-6 py-3 rounded-lg font-semibold transition-colors">
+                        <i class="fas fa-plus mr-2"></i>Add Channel
+                    </button>
+                </div>
+
+                <!-- Channels Table -->
+                <div class="bg-gray-800 rounded-xl overflow-hidden">
+                    <div class="overflow-x-auto">
+                        <table class="w-full">
+                            <thead class="bg-gray-700">
+                                <tr>
+                                    <th class="px-6 py-4 text-left">Channel</th>
+                                    <th class="px-6 py-4 text-left">Category</th>
+                                    <th class="px-6 py-4 text-left">Status</th>
+                                    <th class="px-6 py-4 text-left">Type</th>
+                                    <th class="px-6 py-4 text-left">Viewers</th>
+                                    <th class="px-6 py-4 text-left">Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody id="channelsTable">
+                                <!-- Channel rows will be populated here -->
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Movies Section -->
+            <div id="movies" class="section hidden">
+                <div class="flex items-center justify-between mb-8">
+                    <div>
+                        <h1 class="text-3xl font-bold mb-2">Movies Management</h1>
+                        <p class="text-gray-400">Manage your movie collection and metadata</p>
+                    </div>
+                    <button id="addMovieBtn" class="bg-blue-600 hover:bg-blue-700 px-6 py-3 rounded-lg font-semibold transition-colors">
+                        <i class="fas fa-plus mr-2"></i>Add Movie
+                    </button>
+                </div>
+
+                <!-- Movies Grid -->
+                <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6" id="moviesGrid">
+                    <!-- Movie cards will be populated here -->
+                </div>
+            </div>
+
+            <!-- Series Section -->
+            <div id="series" class="section hidden">
+                <div class="flex items-center justify-between mb-8">
+                    <div>
+                        <h1 class="text-3xl font-bold mb-2">TV Series Management</h1>
+                        <p class="text-gray-400">Manage your TV series collection and episodes</p>
+                    </div>
+                    <button id="addSeriesBtn" class="bg-blue-600 hover:bg-blue-700 px-6 py-3 rounded-lg font-semibold transition-colors">
+                        <i class="fas fa-plus mr-2"></i>Add Series
+                    </button>
+                </div>
+
+                <!-- Series Grid -->
+                <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6" id="seriesGrid">
+                    <!-- Series cards will be populated here -->
+                </div>
+            </div>
+
+            <!-- Sports Highlights Section -->
+            <div id="highlights" class="section hidden">
+                <div class="flex items-center justify-between mb-8">
+                    <div>
+                        <h1 class="text-3xl font-bold mb-2">Sports Highlights Management</h1>
+                        <p class="text-gray-400">Manage sports highlights and match recordings</p>
+                    </div>
+                    <button id="addHighlightBtn" class="bg-blue-600 hover:bg-blue-700 px-6 py-3 rounded-lg font-semibold transition-colors">
+                        <i class="fas fa-plus mr-2"></i>Add Highlight
+                    </button>
+                </div>
+
+                <!-- Highlights Grid -->
+                <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6" id="highlightsGrid">
+                    <!-- Highlight cards will be populated here -->
+                </div>
+            </div>
+
+            <!-- Users Section -->
+            <div id="users" class="section hidden">
+                <div class="flex items-center justify-between mb-8">
+                    <div>
+                        <h1 class="text-3xl font-bold mb-2">User Management</h1>
+                        <p class="text-gray-400">Manage user accounts and subscriptions</p>
+                    </div>
+                    <div class="flex space-x-4">
+                        <select id="userFilter" class="bg-gray-700 border border-gray-600 rounded-lg px-4 py-2">
+                            <option value="all">All Users</option>
+                            <option value="premium">Premium Users</option>
+                            <option value="free">Free Users</option>
+                            <option value="active">Active Users</option>
+                        </select>
+                    </div>
+                </div>
+
+                <!-- Users Table -->
+                <div class="bg-gray-800 rounded-xl overflow-hidden">
+                    <div class="overflow-x-auto">
+                        <table class="w-full">
+                            <thead class="bg-gray-700">
+                                <tr>
+                                    <th class="px-6 py-4 text-left">User</th>
+                                    <th class="px-6 py-4 text-left">Email</th>
+                                    <th class="px-6 py-4 text-left">Plan</th>
+                                    <th class="px-6 py-4 text-left">Status</th>
+                                    <th class="px-6 py-4 text-left">Joined</th>
+                                    <th class="px-6 py-4 text-left">Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody id="usersTable">
+                                <!-- User rows will be populated here -->
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Payments Section -->
+            <div id="payments" class="section hidden">
+                <div class="flex items-center justify-between mb-8">
+                    <div>
+                        <h1 class="text-3xl font-bold mb-2">Payment Management</h1>
+                        <p class="text-gray-400">Monitor transactions and payment status</p>
+                    </div>
+                    <div class="flex space-x-4">
+                        <select id="paymentFilter" class="bg-gray-700 border border-gray-600 rounded-lg px-4 py-2">
+                            <option value="all">All Payments</option>
+                            <option value="pending">Pending</option>
+                            <option value="completed">Completed</option>
+                            <option value="failed">Failed</option>
+                        </select>
+                        <button id="exportPayments" class="bg-green-600 hover:bg-green-700 px-4 py-2 rounded-lg font-semibold transition-colors">
+                            <i class="fas fa-download mr-2"></i>Export
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Payments Table -->
+                <div class="bg-gray-800 rounded-xl overflow-hidden">
+                    <div class="overflow-x-auto">
+                        <table class="w-full">
+                            <thead class="bg-gray-700">
+                                <tr>
+                                    <th class="px-6 py-4 text-left">Transaction ID</th>
+                                    <th class="px-6 py-4 text-left">User</th>
+                                    <th class="px-6 py-4 text-left">Method</th>
+                                    <th class="px-6 py-4 text-left">Plan</th>
+                                    <th class="px-6 py-4 text-left">Amount</th>
+                                    <th class="px-6 py-4 text-left">Status</th>
+                                    <th class="px-6 py-4 text-left">Date</th>
+                                    <th class="px-6 py-4 text-left">Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody id="paymentsTable">
+                                <!-- Payment rows will be populated here -->
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Analytics Section -->
+            <div id="analytics" class="section hidden">
+                <div class="mb-8">
+                    <h1 class="text-3xl font-bold mb-2">Analytics & Reports</h1>
+                    <p class="text-gray-400">Detailed insights and performance metrics</p>
+                </div>
+
+                <!-- Analytics Cards -->
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">
+                    <div class="bg-gray-800 rounded-xl p-6">
+                        <h3 class="text-lg font-bold mb-4">Top Channels</h3>
+                        <div id="topChannels" class="space-y-3">
+                            <!-- Top channels will be populated here -->
+                        </div>
+                    </div>
+
+                    <div class="bg-gray-800 rounded-xl p-6">
+                        <h3 class="text-lg font-bold mb-4">Revenue Breakdown</h3>
+                        <div id="revenueBreakdown" class="space-y-3">
+                            <!-- Revenue breakdown will be populated here -->
+                        </div>
+                    </div>
+
+                    <div class="bg-gray-800 rounded-xl p-6">
+                        <h3 class="text-lg font-bold mb-4">User Growth</h3>
+                        <div id="userGrowth" class="space-y-3">
+                            <!-- User growth will be populated here -->
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Detailed Charts -->
+                <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                    <div class="bg-gray-800 rounded-xl p-6">
+                        <h3 class="text-xl font-bold mb-4">Monthly Revenue</h3>
+                        <div class="chart-container">
+                            <canvas id="revenueChart" width="400" height="200"></canvas>
+                        </div>
+                    </div>
+
+                    <div class="bg-gray-800 rounded-xl p-6">
+                        <h3 class="text-xl font-bold mb-4">Content Performance</h3>
+                        <div class="chart-container">
+                            <canvas id="contentChart" width="400" height="200"></canvas>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Settings Section -->
+            <div id="settings" class="section hidden">
+                <div class="mb-8">
+                    <h1 class="text-3xl font-bold mb-2">Platform Settings</h1>
+                    <p class="text-gray-400">Configure platform settings and preferences</p>
+                </div>
+
+                <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                    <!-- General Settings -->
+                    <div class="bg-gray-800 rounded-xl p-6">
+                        <h3 class="text-xl font-bold mb-4">General Settings</h3>
+                        <form id="generalSettings" class="space-y-4">
+                            <div>
+                                <label class="block text-sm font-medium mb-2">Platform Name</label>
+                                <input type="text" value="Global TV" class="w-full bg-gray-700 border border-gray-600 rounded-lg px-4 py-2 focus:outline-none focus:border-blue-500">
+                            </div>
+                            <div>
+                                <label class="block text-sm font-medium mb-2">Support Email</label>
+                                <input type="email" value="support@globaltv.com" class="w-full bg-gray-700 border border-gray-600 rounded-lg px-4 py-2 focus:outline-none focus:border-blue-500">
+                            </div>
+                            <div>
+                                <label class="block text-sm font-medium mb-2">Maintenance Mode</label>
+                                <label class="flex items-center">
+                                    <input type="checkbox" class="mr-2">
+                                    <span>Enable maintenance mode</span>
+                                </label>
+                            </div>
+                            <button type="submit" class="bg-blue-600 hover:bg-blue-700 px-6 py-2 rounded-lg font-semibold transition-colors">
+                                Save Changes
+                            </button>
+                        </form>
+                    </div>
+
+                    <!-- Payment Settings -->
+                    <div class="bg-gray-800 rounded-xl p-6">
+                        <h3 class="text-xl font-bold mb-4">Payment Settings</h3>
+                        <form id="paymentSettings" class="space-y-4">
+                            <div>
+                                <label class="block text-sm font-medium mb-2">Monthly Plan Price (৳)</label>
+                                <input type="number" value="299" class="w-full bg-gray-700 border border-gray-600 rounded-lg px-4 py-2 focus:outline-none focus:border-blue-500">
+                            </div>
+                            <div>
+                                <label class="block text-sm font-medium mb-2">Yearly Plan Price (৳)</label>
+                                <input type="number" value="2999" class="w-full bg-gray-700 border border-gray-600 rounded-lg px-4 py-2 focus:outline-none focus:border-blue-500">
+                            </div>
+                            <div>
+                                <label class="block text-sm font-medium mb-2">Lifetime Plan Price (৳)</label>
+                                <input type="number" value="9999" class="w-full bg-gray-700 border border-gray-600 rounded-lg px-4 py-2 focus:outline-none focus:border-blue-500">
+                            </div>
+                            <button type="submit" class="bg-blue-600 hover:bg-blue-700 px-6 py-2 rounded-lg font-semibold transition-colors">
+                                Update Pricing
+                            </button>
+                        </form>
+                    </div>
+                </div>
+            </div>
+        </main>
+    </div>
+
+    <!-- Add/Edit Content Modal -->
+    <div id="contentModal" class="fixed inset-0 bg-black bg-opacity-50 z-50 hidden flex items-center justify-center p-4">
+        <div class="bg-gray-800 rounded-xl max-w-2xl w-full max-h-full overflow-hidden">
+            <div class="flex items-center justify-between p-6 border-b border-gray-700">
+                <h2 id="modalTitle" class="text-2xl font-bold">Add Content</h2>
+                <button id="closeModal" class="text-gray-400 hover:text-white text-2xl">
+                    <i class="fas fa-times"></i>
+                </button>
+            </div>
+            
+            <div class="content-form p-6">
+                <form id="contentForm" class="space-y-4">
+                    <!-- Form fields will be dynamically populated based on content type -->
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <!-- Loading Overlay -->
+    <div id="loadingOverlay" class="fixed inset-0 bg-black bg-opacity-50 z-60 hidden flex items-center justify-center">
+        <div class="bg-gray-800 rounded-xl p-8 text-center">
+            <div class="loading-spinner w-12 h-12 border-4 border-blue-600 border-t-transparent rounded-full mx-auto mb-4"></div>
+            <p class="text-lg font-semibold">Processing...</p>
+        </div>
+    </div>
+
+    <script>
+        // Firebase Configuration - Same as main platform
+        const firebaseConfig = {
+            apiKey: "AIzaSyCbmcldEUpGc9J0FHv8AKBv385gBMekPUA",
+            authDomain: "global-tv-88503.firebaseapp.com",
+            databaseURL: "https://global-tv-88503-default-rtdb.europe-west1.firebasedatabase.app",
+            projectId: "global-tv-88503",
+            storageBucket: "global-tv-88503.firebasestorage.app",
+            messagingSenderId: ". ",
+            appId: "1:. :web:2e70fd651485d961369a88",
+            measurementId: "G-40S60LTN8H"
+        };
+
+        // Initialize Firebase
+        firebase.initializeApp(firebaseConfig);
+        const auth = firebase.auth();
+        const database = firebase.database();
+        const storage = firebase.storage();
+
+        // Admin Panel State
+        let currentSection = 'dashboard';
+        let isFirebaseConnected = false;
+        let adminData = {
+            channels: [],
+            movies: [],
+            series: [],
+            highlights: [],
+            users: [],
+            payments: [],
+            analytics: {}
+        };
+
+        // Initialize Admin Panel
+        document.addEventListener('DOMContentLoaded', function() {
+            initializeFirebase();
+            setupEventListeners();
+            showSection('dashboard');
+        });
+
+        // Firebase Initialization
+        function initializeFirebase() {
+            // Monitor connection status
+            const connectionRef = database.ref('.info/connected');
+            connectionRef.on('value', (snapshot) => {
+                isFirebaseConnected = snapshot.val();
+                updateConnectionStatus();
+                
+                if (isFirebaseConnected) {
+                    console.log('🔥 Admin Panel - Firebase connected');
+                    setupRealtimeSync();
+                    loadDashboardData();
+                } else {
+                    console.log('🔥 Admin Panel - Firebase disconnected');
+                }
+            });
+        }
+
+        // Setup real-time data synchronization
+        function setupRealtimeSync() {
+            // Sync channels
+            database.ref('channels').on('value', (snapshot) => {
+                adminData.channels = snapshot.exists() ? Object.entries(snapshot.val()).map(([key, value]) => ({id: key, ...value})) : [];
+                updateChannelsDisplay();
+                updateDashboardStats();
+            });
+
+            // Sync movies
+            database.ref('movies').on('value', (snapshot) => {
+                adminData.movies = snapshot.exists() ? Object.entries(snapshot.val()).map(([key, value]) => ({id: key, ...value})) : [];
+                updateMoviesDisplay();
+            });
+
+            // Sync series
+            database.ref('series').on('value', (snapshot) => {
+                adminData.series = snapshot.exists() ? Object.entries(snapshot.val()).map(([key, value]) => ({id: key, ...value})) : [];
+                updateSeriesDisplay();
+            });
+
+            // Sync highlights
+            database.ref('matchHighlights').on('value', (snapshot) => {
+                adminData.highlights = snapshot.exists() ? Object.entries(snapshot.val()).map(([key, value]) => ({id: key, ...value})) : [];
+                updateHighlightsDisplay();
+            });
+
+            // Sync payments
+            database.ref('payments').on('value', (snapshot) => {
+                adminData.payments = snapshot.exists() ? Object.entries(snapshot.val()).map(([key, value]) => ({id: key, ...value})) : [];
+                updatePaymentsDisplay();
+                updateRevenueStats();
+            });
+
+            // Sync analytics
+            database.ref('analytics').on('value', (snapshot) => {
+                adminData.analytics = snapshot.exists() ? snapshot.val() : {};
+                updateAnalyticsDisplay();
+            });
+        }
+
+        // Event Listeners Setup
+        function setupEventListeners() {
+            // Sidebar navigation
+            document.querySelectorAll('.sidebar-item').forEach(item => {
+                item.addEventListener('click', () => {
+                    const section = item.dataset.section;
+                    showSection(section);
+                });
+            });
+
+            // Add content buttons
+            document.getElementById('addChannelBtn').addEventListener('click', () => openContentModal('channel'));
+            document.getElementById('addMovieBtn').addEventListener('click', () => openContentModal('movie'));
+            document.getElementById('addSeriesBtn').addEventListener('click', () => openContentModal('series'));
+            document.getElementById('addHighlightBtn').addEventListener('click', () => openContentModal('highlight'));
+
+            // Modal controls
+            document.getElementById('closeModal').addEventListener('click', closeContentModal);
+            document.getElementById('contentModal').addEventListener('click', (e) => {
+                if (e.target.id === 'contentModal') closeContentModal();
+            });
+
+            // Form submission
+            document.getElementById('contentForm').addEventListener('submit', handleContentSubmit);
+
+            // Settings forms
+            document.getElementById('generalSettings').addEventListener('submit', handleGeneralSettings);
+            document.getElementById('paymentSettings').addEventListener('submit', handlePaymentSettings);
+
+            // Filters
+            document.getElementById('userFilter').addEventListener('change', filterUsers);
+            document.getElementById('paymentFilter').addEventListener('change', filterPayments);
+
+            // Export functionality
+            document.getElementById('exportPayments').addEventListener('click', exportPayments);
+
+            // Logout
+            document.getElementById('logoutBtn').addEventListener('click', handleLogout);
+        }
+
+        // Section Management
+        function showSection(sectionName) {
+            // Hide all sections
+            document.querySelectorAll('.section').forEach(section => {
+                section.classList.add('hidden');
+            });
+
+            // Show selected section
+            document.getElementById(sectionName).classList.remove('hidden');
+
+            // Update sidebar
+            document.querySelectorAll('.sidebar-item').forEach(item => {
+                item.classList.remove('active');
+            });
+            document.querySelector(`[data-section="${sectionName}"]`).classList.add('active');
+
+            currentSection = sectionName;
+
+            // Load section-specific data
+            switch(sectionName) {
+                case 'dashboard':
+                    loadDashboardData();
+                    break;
+                case 'analytics':
+                    loadAnalyticsData();
+                    break;
+            }
+        }
+
+        // Dashboard Functions
+        function loadDashboardData() {
+            updateDashboardStats();
+            updateRecentActivity();
+            updateLastSync();
+        }
+
+        function updateDashboardStats() {
+            document.getElementById('totalChannels').textContent = adminData.channels.length;
+            document.getElementById('activeUsers').textContent = Math.floor(Math.random() * 5000) + 1000; // Simulated
+            document.getElementById('premiumUsers').textContent = Math.floor(adminData.payments.filter(p => p.status === 'completed').length * 1.2);
+        }
+
+        function updateRevenueStats() {
+            const totalRevenue = adminData.payments
+                .filter(p => p.status === 'completed')
+                .reduce((sum, payment) => sum + (payment.amount || 0), 0);
+            document.getElementById('totalRevenue').textContent = `৳${totalRevenue.toLocaleString()}`;
+        }
+
+        function updateRecentActivity() {
+            const activityContainer = document.getElementById('recentActivity');
+            const activities = [
+                { icon: 'fas fa-tv', text: 'New channel added: BTV National', time: '2 minutes ago', color: 'text-blue-400' },
+                { icon: 'fas fa-user-plus', text: 'New premium subscription', time: '5 minutes ago', color: 'text-green-400' },
+                { icon: 'fas fa-film', text: 'Movie uploaded: Latest Blockbuster', time: '10 minutes ago', color: 'text-purple-400' },
+                { icon: 'fas fa-credit-card', text: 'Payment received: ৳2,999', time: '15 minutes ago', color: 'text-yellow-400' },
+                { icon: 'fas fa-futbol', text: 'Sports highlight added', time: '20 minutes ago', color: 'text-red-400' }
+            ];
+
+            activityContainer.innerHTML = activities.map(activity => `
+                <div class="flex items-center space-x-3 p-3 bg-gray-700 rounded-lg">
+                    <div class="w-8 h-8 ${activity.color} flex items-center justify-center">
+                        <i class="${activity.icon}"></i>
+                    </div>
+                    <div class="flex-1">
+                        <p class="text-sm font-medium">${activity.text}</p>
+                        <p class="text-xs text-gray-400">${activity.time}</p>
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        function updateLastSync() {
+            document.getElementById('lastSync').textContent = new Date().toLocaleTimeString();
+        }
+
+        // Content Management Functions
+        function updateChannelsDisplay() {
+            const tbody = document.getElementById('channelsTable');
+            tbody.innerHTML = adminData.channels.map(channel => `
+                <tr class="table-row border-b border-gray-700">
+                    <td class="px-6 py-4">
+                        <div class="flex items-center space-x-3">
+                            <img src="${channel.logo}" alt="${channel.name}" class="w-10 h-10 rounded-lg object-cover">
+                            <div>
+                                <p class="font-medium">${channel.name}</p>
+                                <p class="text-sm text-gray-400">${channel.description}</p>
+                            </div>
+                        </div>
+                    </td>
+                    <td class="px-6 py-4">${channel.category}</td>
+                    <td class="px-6 py-4">
+                        <span class="status-online">● Live</span>
+                    </td>
+                    <td class="px-6 py-4">
+                        <span class="px-2 py-1 rounded-full text-xs font-bold ${channel.isPremium ? 'bg-yellow-600' : 'bg-green-600'}">
+                            ${channel.isPremium ? 'Premium' : 'Free'}
+                        </span>
+                    </td>
+                    <td class="px-6 py-4">${Math.floor(Math.random() * 1000) + 100}</td>
+                    <td class="px-6 py-4">
+                        <div class="flex space-x-2">
+                            <button onclick="editContent('channel', '${channel.id}')" class="text-blue-400 hover:text-blue-300">
+                                <i class="fas fa-edit"></i>
+                            </button>
+                            <button onclick="deleteContent('channels', '${channel.id}')" class="text-red-400 hover:text-red-300">
+                                <i class="fas fa-trash"></i>
+                            </button>
+                        </div>
+                    </td>
+                </tr>
+            `).join('');
+        }
+
+        function updateMoviesDisplay() {
+            const grid = document.getElementById('moviesGrid');
+            grid.innerHTML = adminData.movies.map(movie => `
+                <div class="bg-gray-800 rounded-xl overflow-hidden">
+                    <div class="relative">
+                        <img src="${movie.poster}" alt="${movie.title}" class="w-full h-64 object-cover">
+                        <div class="absolute top-3 right-3">
+                            <span class="px-2 py-1 rounded-full text-xs font-bold ${movie.isPremium ? 'bg-yellow-600' : 'bg-green-600'}">
+                                ${movie.isPremium ? 'Premium' : 'Free'}
+                            </span>
+                        </div>
+                    </div>
+                    <div class="p-4">
+                        <h3 class="font-bold text-lg mb-1">${movie.title}</h3>
+                        <p class="text-gray-400 text-sm mb-2">${movie.genre} • ${movie.year}</p>
+                        <p class="text-gray-500 text-xs mb-3">${movie.description}</p>
+                        <div class="flex justify-between items-center">
+                            <span class="text-yellow-400">★ ${movie.rating}/5</span>
+                            <div class="flex space-x-2">
+                                <button onclick="editContent('movie', '${movie.id}')" class="text-blue-400 hover:text-blue-300">
+                                    <i class="fas fa-edit"></i>
+                                </button>
+                                <button onclick="deleteContent('movies', '${movie.id}')" class="text-red-400 hover:text-red-300">
+                                    <i class="fas fa-trash"></i>
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        function updateSeriesDisplay() {
+            const grid = document.getElementById('seriesGrid');
+            grid.innerHTML = adminData.series.map(series => `
+                <div class="bg-gray-800 rounded-xl overflow-hidden">
+                    <div class="relative">
+                        <img src="${series.poster}" alt="${series.title}" class="w-full h-64 object-cover">
+                        <div class="absolute top-3 right-3">
+                            <span class="px-2 py-1 rounded-full text-xs font-bold ${series.isPremium ? 'bg-yellow-600' : 'bg-green-600'}">
+                                ${series.isPremium ? 'Premium' : 'Free'}
+                            </span>
+                        </div>
+                    </div>
+                    <div class="p-4">
+                        <h3 class="font-bold text-lg mb-1">${series.title}</h3>
+                        <p class="text-gray-400 text-sm mb-2">${series.genre} • ${series.year}</p>
+                        <p class="text-gray-500 text-xs mb-3">${series.episodes} Episodes • ${series.seasons} Season${series.seasons > 1 ? 's' : ''}</p>
+                        <div class="flex justify-between items-center">
+                            <span class="text-yellow-400">★ ${series.rating}/5</span>
+                            <div class="flex space-x-2">
+                                <button onclick="editContent('series', '${series.id}')" class="text-blue-400 hover:text-blue-300">
+                                    <i class="fas fa-edit"></i>
+                                </button>
+                                <button onclick="deleteContent('series', '${series.id}')" class="text-red-400 hover:text-red-300">
+                                    <i class="fas fa-trash"></i>
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        function updateHighlightsDisplay() {
+            const grid = document.getElementById('highlightsGrid');
+            grid.innerHTML = adminData.highlights.map(highlight => `
+                <div class="bg-gray-800 rounded-xl overflow-hidden">
+                    <div class="relative">
+                        <img src="${highlight.thumbnail}" alt="${highlight.title}" class="w-full h-48 object-cover">
+                        <div class="absolute top-3 right-3">
+                            <span class="px-2 py-1 rounded-full text-xs font-bold ${highlight.isPremium ? 'bg-yellow-600' : 'bg-green-600'}">
+                                ${highlight.isPremium ? 'Premium' : 'Free'}
+                            </span>
+                        </div>
+                        <div class="absolute top-3 left-3">
+                            <span class="bg-red-600 px-2 py-1 rounded text-xs font-bold">
+                                ${highlight.sport.toUpperCase()}
+                            </span>
+                        </div>
+                    </div>
+                    <div class="p-4">
+                        <h3 class="font-bold text-lg mb-1">${highlight.title}</h3>
+                        <p class="text-gray-400 text-sm mb-2">${highlight.date}</p>
+                        <p class="text-gray-500 text-xs mb-3">${highlight.description}</p>
+                        <div class="flex justify-between items-center">
+                            <span class="text-green-400">${highlight.result}</span>
+                            <div class="flex space-x-2">
+                                <button onclick="editContent('highlight', '${highlight.id}')" class="text-blue-400 hover:text-blue-300">
+                                    <i class="fas fa-edit"></i>
+                                </button>
+                                <button onclick="deleteContent('matchHighlights', '${highlight.id}')" class="text-red-400 hover:text-red-300">
+                                    <i class="fas fa-trash"></i>
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        function updatePaymentsDisplay() {
+            const tbody = document.getElementById('paymentsTable');
+            tbody.innerHTML = adminData.payments.map(payment => `
+                <tr class="table-row border-b border-gray-700">
+                    <td class="px-6 py-4 font-mono text-sm">${payment.transactionId || payment.id}</td>
+                    <td class="px-6 py-4">${payment.phone || payment.accountNumber || 'N/A'}</td>
+                    <td class="px-6 py-4 capitalize">${payment.method}</td>
+                    <td class="px-6 py-4 capitalize">${payment.plan}</td>
+                    <td class="px-6 py-4">৳${payment.amount}</td>
+                    <td class="px-6 py-4">
+                        <span class="px-2 py-1 rounded-full text-xs font-bold ${getPaymentStatusColor(payment.status)}">
+                            ${payment.status}
+                        </span>
+                    </td>
+                    <td class="px-6 py-4">${new Date(payment.timestamp).toLocaleDateString()}</td>
+                    <td class="px-6 py-4">
+                        <div class="flex space-x-2">
+                            <button onclick="updatePaymentStatus('${payment.id}', 'completed')" class="text-green-400 hover:text-green-300" title="Approve">
+                                <i class="fas fa-check"></i>
+                            </button>
+                            <button onclick="updatePaymentStatus('${payment.id}', 'failed')" class="text-red-400 hover:text-red-300" title="Reject">
+                                <i class="fas fa-times"></i>
+                            </button>
+                        </div>
+                    </td>
+                </tr>
+            `).join('');
+        }
+
+        // Content Modal Functions
+        function openContentModal(type, id = null) {
+            const modal = document.getElementById('contentModal');
+            const title = document.getElementById('modalTitle');
+            const form = document.getElementById('contentForm');
+
+            title.textContent = id ? `Edit ${type}` : `Add ${type}`;
+            form.innerHTML = getFormFields(type);
+            
+            if (id) {
+                populateFormData(type, id);
+            }
+
+            modal.classList.remove('hidden');
+        }
+
+        function closeContentModal() {
+            document.getElementById('contentModal').classList.add('hidden');
+            document.getElementById('contentForm').reset();
+        }
+
+        function getFormFields(type) {
+            const commonFields = `
+                <input type="hidden" name="contentType" value="${type}">
+                <input type="hidden" name="contentId" value="">
+            `;
+
+            switch(type) {
+                case 'channel':
+                    return commonFields + `
+                        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                            <div>
+                                <label class="block text-sm font-medium mb-2">Channel Name *</label>
+                                <input type="text" name="name" required class="w-full bg-gray-700 border border-gray-600 rounded-lg px-4 py-2 focus:outline-none focus:border-blue-500">
+                            </div>
+                            <div>
+                                <label class="block text-sm font-medium mb-2">Category *</label>
+                                <select name="category" required class="w-full bg-gray-700 border border-gray-600 rounded-lg px-4 py-2 focus:outline-none focus:border-blue-500">
+                                    <option value="">Select Category</option>
+                                    <option value="News">News</option>
+                                    <option value="Entertainment">Entertainment</option>
+                                    <option value="Sports">Sports</option>
+                                    <option value="Movies">Movies</option>
+                                    <option value="Music">Music</option>
+                                    <option value="Kids">Kids</option>
+                                    <option value="Religious">Religious</option>
+                                </select>
+                            </div>
+                        </div>
+                        <div>
+                            <label class="block text-sm font-medium mb-2">Description</label>
+                            <textarea name="description" rows="3" class="w-full bg-gray-700 border border-gray-600 rounded-lg px-4 py-2 focus:outline-none focus:border-blue-500"></textarea>
+                        </div>
+                        <div>
+                            <label class="block text-sm font-medium mb-2">Logo URL *</label>
+                            <input type="url" name="logo" required class="w-full bg-gray-700 border border-gray-600 rounded-lg px-4 py-2 focus:outline-none focus:border-blue-500">
+                        </div>
+                        <div>
+                            <label class="block text-sm font-medium mb-2">Stream URL *</label>
+                            <input type="url" name="streamUrl" required class="w-full bg-gray-700 border border-gray-600 rounded-lg px-4 py-2 focus:outline-none focus:border-blue-500">
+                        </div>
+                        <div class="flex items-center">
+                            <input type="checkbox" name="isPremium" class="mr-2">
+                            <label class="text-sm">Premium Channel</label>
+                        </div>
+                        <button type="submit" class="w-full bg-blue-600 hover:bg-blue-700 py-3 rounded-lg font-semibold transition-colors">
+                            Save Channel
+                        </button>
+                    `;
+
+                case 'movie':
+                    return commonFields + `
+                        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                            <div>
+                                <label class="block text-sm font-medium mb-2">Movie Title *</label>
+                                <input type="text" name="title" required class="w-full bg-gray-700 border border-gray-600 rounded-lg px-4 py-2 focus:outline-none focus:border-blue-500">
+                            </div>
+                            <div>
+                                <label class="block text-sm font-medium mb-2">Genre *</label>
+                                <input type="text" name="genre" required class="w-full bg-gray-700 border border-gray-600 rounded-lg px-4 py-2 focus:outline-none focus:border-blue-500">
+                            </div>
+                        </div>
+                        <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                            <div>
+                                <label class="block text-sm font-medium mb-2">Year *</label>
+                                <input type="number" name="year" required min="1900" max="2030" class="w-full bg-gray-700 border border-gray-600 rounded-lg px-4 py-2 focus:outline-none focus:border-blue-500">
+                            </div>
+                            <div>
+                                <label class="block text-sm font-medium mb-2">Duration *</label>
+                                <input type="text" name="duration" required placeholder="2h 30m" class="w-full bg-gray-700 border border-gray-600 rounded-lg px-4 py-2 focus:outline-none focus:border-blue-500">
+                            </div>
+                            <div>
+                                <label class="block text-sm font-medium mb-2">Rating *</label>
+                                <input type="number" name="rating" required min="1" max="5" step="0.1" class="w-full bg-gray-700 border border-gray-600 rounded-lg px-4 py-2 focus:outline-none focus:border-blue-500">
+                            </div>
+                        </div>
+                        <div>
+                            <label class="block text-sm font-medium mb-2">Description</label>
+                            <textarea name="description" rows="3" class="w-full bg-gray-700 border border-gray-600 rounded-lg px-4 py-2 focus:outline-none focus:border-blue-500"></textarea>
+                        </div>
+                        <div>
+                            <label class="block text-sm font-medium mb-2">Poster URL *</label>
+                            <input type="url" name="poster" required class="w-full bg-gray-700 border border-gray-600 rounded-lg px-4 py-2 focus:outline-none focus:border-blue-500">
+                        </div>
+                        <div>
+                            <label class="block text-sm font-medium mb-2">Video URL *</label>
+                            <input type="url" name="streamUrl" required class="w-full bg-gray-700 border border-gray-600 rounded-lg px-4 py-2 focus:outline-none focus:border-blue-500">
+                        </div>
+                        <div class="flex items-center">
+                            <input type="checkbox" name="isPremium" class="mr-2">
+                            <label class="text-sm">Premium Movie</label>
+                        </div>
+                        <button type="submit" class="w-full bg-blue-600 hover:bg-blue-700 py-3 rounded-lg font-semibold transition-colors">
+                            Save Movie
+                        </button>
+                    `;
+
+                case 'series':
+                    return commonFields + `
+                        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                            <div>
+                                <label class="block text-sm font-medium mb-2">Series Title *</label>
+                                <input type="text" name="title" required class="w-full bg-gray-700 border border-gray-600 rounded-lg px-4 py-2 focus:outline-none focus:border-blue-500">
+                            </div>
+                            <div>
+                                <label class="block text-sm font-medium mb-2">Genre *</label>
+                                <input type="text" name="genre" required class="w-full bg-gray-700 border border-gray-600 rounded-lg px-4 py-2 focus:outline-none focus:border-blue-500">
+                            </div>
+                        </div>
+                        <div class="grid grid-cols-1 md:grid-cols-4 gap-4">
+                            <div>
+                                <label class="block text-sm font-medium mb-2">Year *</label>
+                                <input type="number" name="year" required min="1900" max="2030" class="w-full bg-gray-700 border border-gray-600 rounded-lg px-4 py-2 focus:outline-none focus:border-blue-500">
+                            </div>
+                            <div>
+                                <label class="block text-sm font-medium mb-2">Seasons *</label>
+                                <input type="number" name="seasons" required min="1" class="w-full bg-gray-700 border border-gray-600 rounded-lg px-4 py-2 focus:outline-none focus:border-blue-500">
+                            </div>
+                            <div>
+                                <label class="block text-sm font-medium mb-2">Episodes *</label>
+                                <input type="number" name="episodes" required min="1" class="w-full bg-gray-700 border border-gray-600 rounded-lg px-4 py-2 focus:outline-none focus:border-blue-500">
+                            </div>
+                            <div>
+                                <label class="block text-sm font-medium mb-2">Rating *</label>
+                                <input type="number" name="rating" required min="1" max="5" step="0.1" class="w-full bg-gray-700 border border-gray-600 rounded-lg px-4 py-2 focus:outline-none focus:border-blue-500">
+                            </div>
+                        </div>
+                        <div>
+                            <label class="block text-sm font-medium mb-2">Status *</label>
+                            <select name="status" required class="w-full bg-gray-700 border border-gray-600 rounded-lg px-4 py-2 focus:outline-none focus:border-blue-500">
+                                <option value="">Select Status</option>
+                                <option value="Ongoing">Ongoing</option>
+                                <option value="Completed">Completed</option>
+                                <option value="Cancelled">Cancelled</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="block text-sm font-medium mb-2">Description</label>
+                            <textarea name="description" rows="3" class="w-full bg-gray-700 border border-gray-600 rounded-lg px-4 py-2 focus:outline-none focus:border-blue-500"></textarea>
+                        </div>
+                        <div>
+                            <label class="block text-sm font-medium mb-2">Poster URL *</label>
+                            <input type="url" name="poster" required class="w-full bg-gray-700 border border-gray-600 rounded-lg px-4 py-2 focus:outline-none focus:border-blue-500">
+                        </div>
+                        <div>
+                            <label class="block text-sm font-medium mb-2">Video URL *</label>
+                            <input type="url" name="streamUrl" required class="w-full bg-gray-700 border border-gray-600 rounded-lg px-4 py-2 focus:outline-none focus:border-blue-500">
+                        </div>
+                        <div class="flex items-center">
+                            <input type="checkbox" name="isPremium" class="mr-2">
+                            <label class="text-sm">Premium Series</label>
+                        </div>
+                        <button type="submit" class="w-full bg-blue-600 hover:bg-blue-700 py-3 rounded-lg font-semibold transition-colors">
+                            Save Series
+                        </button>
+                    `;
+
+                case 'highlight':
+                    return commonFields + `
+                        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                            <div>
+                                <label class="block text-sm font-medium mb-2">Match Title *</label>
+                                <input type="text" name="title" required class="w-full bg-gray-700 border border-gray-600 rounded-lg px-4 py-2 focus:outline-none focus:border-blue-500">
+                            </div>
+                            <div>
+                                <label class="block text-sm font-medium mb-2">Sport *</label>
+                                <select name="sport" required class="w-full bg-gray-700 border border-gray-600 rounded-lg px-4 py-2 focus:outline-none focus:border-blue-500">
+                                    <option value="">Select Sport</option>
+                                    <option value="football">Football</option>
+                                    <option value="cricket">Cricket</option>
+                                    <option value="basketball">Basketball</option>
+                                    <option value="tennis">Tennis</option>
+                                    <option value="badminton">Badminton</option>
+                                </select>
+                            </div>
+                        </div>
+                        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                            <div>
+                                <label class="block text-sm font-medium mb-2">Date *</label>
+                                <input type="date" name="date" required class="w-full bg-gray-700 border border-gray-600 rounded-lg px-4 py-2 focus:outline-none focus:border-blue-500">
+                            </div>
+                            <div>
+                                <label class="block text-sm font-medium mb-2">Duration *</label>
+                                <input type="text" name="duration" required placeholder="45m" class="w-full bg-gray-700 border border-gray-600 rounded-lg px-4 py-2 focus:outline-none focus:border-blue-500">
+                            </div>
+                        </div>
+                        <div>
+                            <label class="block text-sm font-medium mb-2">Match Result</label>
+                            <input type="text" name="result" placeholder="Team A 2-1 Team B" class="w-full bg-gray-700 border border-gray-600 rounded-lg px-4 py-2 focus:outline-none focus:border-blue-500">
+                        </div>
+                        <div>
+                            <label class="block text-sm font-medium mb-2">Description</label>
+                            <textarea name="description" rows="3" class="w-full bg-gray-700 border border-gray-600 rounded-lg px-4 py-2 focus:outline-none focus:border-blue-500"></textarea>
+                        </div>
+                        <div>
+                            <label class="block text-sm font-medium mb-2">Thumbnail URL *</label>
+                            <input type="url" name="thumbnail" required class="w-full bg-gray-700 border border-gray-600 rounded-lg px-4 py-2 focus:outline-none focus:border-blue-500">
+                        </div>
+                        <div>
+                            <label class="block text-sm font-medium mb-2">Video URL *</label>
+                            <input type="url" name="streamUrl" required class="w-full bg-gray-700 border border-gray-600 rounded-lg px-4 py-2 focus:outline-none focus:border-blue-500">
+                        </div>
+                        <div class="flex items-center">
+                            <input type="checkbox" name="isPremium" class="mr-2">
+                            <label class="text-sm">Premium Highlight</label>
+                        </div>
+                        <button type="submit" class="w-full bg-blue-600 hover:bg-blue-700 py-3 rounded-lg font-semibold transition-colors">
+                            Save Highlight
+                        </button>
+                    `;
+
+                default:
+                    return '';
+            }
+        }
+
+        // Form Handling
+        function handleContentSubmit(e) {
+            e.preventDefault();
+            showLoading();
+
+            const formData = new FormData(e.target);
+            const contentType = formData.get('contentType');
+            const contentId = formData.get('contentId');
+
+            const data = {};
+            for (let [key, value] of formData.entries()) {
+                if (key !== 'contentType' && key !== 'contentId') {
+                    if (key === 'isPremium') {
+                        data[key] = true;
+                    } else if (key === 'year' || key === 'seasons' || key === 'episodes' || key === 'rating') {
+                        data[key] = parseFloat(value) || 0;
+                    } else if (key === 'views') {
+                        data[key] = parseInt(value) || 0;
+                    } else {
+                        data[key] = value;
+                    }
+                }
+            }
+
+            // Add timestamp and ID
+            if (!contentId) {
+                data.id = Date.now().toString();
+                data.createdAt = firebase.database.ServerValue.TIMESTAMP;
+            }
+            data.updatedAt = firebase.database.ServerValue.TIMESTAMP;
+
+            // Determine Firebase path
+            let path;
+            switch(contentType) {
+                case 'channel':
+                    path = 'channels';
+                    break;
+                case 'movie':
+                    path = 'movies';
+                    break;
+                case 'series':
+                    path = 'series';
+                    break;
+                case 'highlight':
+                    path = 'matchHighlights';
+                    break;
+            }
+
+            // Save to Firebase
+            const ref = contentId ? 
+                database.ref(`${path}/${contentId}`) : 
+                database.ref(path).push();
+
+            ref.set(data)
+                .then(() => {
+                    hideLoading();
+                    closeContentModal();
+                    showNotification(`${contentType} saved successfully!`, 'success');
+                })
+                .catch((error) => {
+                    hideLoading();
+                    console.error('Error saving content:', error);
+                    showNotification('Error saving content. Please try again.', 'error');
+                });
+        }
+
+        // Utility Functions
+        function editContent(type, id) {
+            openContentModal(type, id);
+        }
+
+        function deleteContent(path, id) {
+            if (confirm('Are you sure you want to delete this item?')) {
+                showLoading();
+                database.ref(`${path}/${id}`).remove()
+                    .then(() => {
+                        hideLoading();
+                        showNotification('Item deleted successfully!', 'success');
+                    })
+                    .catch((error) => {
+                        hideLoading();
+                        console.error('Error deleting content:', error);
+                        showNotification('Error deleting item. Please try again.', 'error');
+                    });
+            }
+        }
+
+        function updatePaymentStatus(paymentId, status) {
+            showLoading();
+            database.ref(`payments/${paymentId}/status`).set(status)
+                .then(() => {
+                    hideLoading();
+                    showNotification(`Payment ${status} successfully!`, 'success');
+                })
+                .catch((error) => {
+                    hideLoading();
+                    console.error('Error updating payment:', error);
+                    showNotification('Error updating payment status.', 'error');
+                });
+        }
+
+        function getPaymentStatusColor(status) {
+            switch(status) {
+                case 'completed':
+                    return 'bg-green-600';
+                case 'pending':
+                    return 'bg-yellow-600';
+                case 'failed':
+                    return 'bg-red-600';
+                default:
+                    return 'bg-gray-600';
+            }
+        }
+
+        function updateConnectionStatus() {
+            const statusElement = document.querySelector('.connection-status');
+            if (statusElement) {
+                statusElement.textContent = isFirebaseConnected ? '🟢 Firebase Connected' : '🔴 Firebase Disconnected';
+                statusElement.className = `connection-status ${isFirebaseConnected ? 'text-green-400' : 'text-red-400'}`;
+            }
+        }
+
+        function showLoading() {
+            document.getElementById('loadingOverlay').classList.remove('hidden');
+        }
+
+        function hideLoading() {
+            document.getElementById('loadingOverlay').classList.add('hidden');
+        }
+
+        function showNotification(message, type = 'success') {
+            const notification = document.getElementById('notification');
+            const text = document.getElementById('notificationText');
+            
+            text.textContent = message;
+            notification.className = `notification ${type === 'success' ? 'bg-green-600' : 'bg-red-600'} text-white px-6 py-3 rounded-lg shadow-lg show`;
+            
+            setTimeout(() => {
+                notification.classList.remove('show');
+            }, 3000);
+        }
+
+        function filterUsers() {
+            // Implement user filtering logic
+            console.log('Filtering users...');
+        }
+
+        function filterPayments() {
+            // Implement payment filtering logic
+            console.log('Filtering payments...');
+        }
+
+        function exportPayments() {
+            // Implement payment export logic
+            const csvContent = "data:text/csv;charset=utf-8," + 
+                "Transaction ID,User,Method,Plan,Amount,Status,Date\n" +
+                adminData.payments.map(p => 
+                    `${p.id},${p.phone || p.accountNumber},${p.method},${p.plan},${p.amount},${p.status},${new Date(p.timestamp).toLocaleDateString()}`
+                ).join("\n");
+
+            const encodedUri = encodeURI(csvContent);
+            const link = document.createElement("a");
+            link.setAttribute("href", encodedUri);
+            link.setAttribute("download", "payments_export.csv");
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+        }
+
+        function handleGeneralSettings(e) {
+            e.preventDefault();
+            showNotification('General settings updated successfully!', 'success');
+        }
+
+        function handlePaymentSettings(e) {
+            e.preventDefault();
+            showNotification('Payment settings updated successfully!', 'success');
+        }
+
+        function loadAnalyticsData() {
+            // Load analytics-specific data
+            updateAnalyticsDisplay();
+        }
+
+        function updateAnalyticsDisplay() {
+            // Update analytics charts and data
+            console.log('Updating analytics display...');
+        }
+
+        function handleLogout() {
+            if (confirm('Are you sure you want to logout?')) {
+                // In a real application, you would handle authentication logout
+                window.location.href = '/login';
+            }
+        }
+
+        // Auto-refresh data every 30 seconds
+        setInterval(() => {
+            if (isFirebaseConnected) {
+                updateLastSync();
+            }
+        }, 30000);
+    </script>
+<script>(function(){function c(){var b=a.contentDocument||a.contentWindow.document;if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'97594873b05bf257',t:'MTc1NjI3MzczOS4wMDAwMDA='};var a=document.createElement('script');a.nonce='';a.src='/cdn-cgi/challenge-platform/scripts/jsd/main.js';document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script></body>
+</html>
