@@ -1,0 +1,1995 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Global TV - Live Streaming Platform</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/hls.js@latest"></script>
+    <script src="https://cdn.jsdelivr.net/npm/hls.js@1"></script>
+    <script src="https://cdn.jsdelivr.net/npm/plyr@3.8.3/dist/plyr.min.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-auth-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-database-compat.js"></script>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <link href="https://cdn.jsdelivr.net/npm/plyr@3.8.3/dist/plyr.min.css" rel="stylesheet">
+    <style>
+        .channel-card {
+            transition: all 0.3s ease;
+        }
+        .channel-card:hover {
+            transform: translateY(-4px);
+            box-shadow: 0 10px 25px rgba(0,0,0,0.2);
+        }
+        .video-container {
+            position: relative;
+            width: 100%;
+            height: 0;
+            padding-bottom: 56.25%; /* 16:9 aspect ratio */
+        }
+        .video-container video {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+        }
+        
+        /* Responsive video player */
+        @media (max-width: 768px) {
+            .video-container {
+                padding-bottom: 75%; /* 4:3 aspect ratio for mobile */
+            }
+            #playerContainer {
+                max-width: 100% !important;
+                margin: 0;
+                border-radius: 0;
+            }
+            .video-controls-mobile {
+                padding: 0.5rem;
+            }
+        }
+        
+        /* Content type specific styles */
+        .movie-card, .series-card, .highlight-card {
+            transition: all 0.3s ease;
+        }
+        .movie-card:hover, .series-card:hover, .highlight-card:hover {
+            transform: translateY(-4px);
+            box-shadow: 0 10px 25px rgba(0,0,0,0.2);
+        }
+        
+        .rating-stars {
+            color: #ffd700;
+        }
+        .premium-badge {
+            background: linear-gradient(45deg, #ffd700, #ffed4e);
+            color: #1a1a1a;
+        }
+        .live-indicator {
+            animation: pulse 2s infinite;
+        }
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.5; }
+        }
+        .grid-view .channel-item {
+            display: block;
+        }
+        .list-view .channel-item {
+            display: flex;
+            align-items: center;
+            padding: 1rem;
+            margin-bottom: 0.5rem;
+        }
+        .list-view .channel-logo {
+            width: 60px;
+            height: 60px;
+            margin-right: 1rem;
+        }
+        .list-view .channel-info {
+            flex: 1;
+        }
+
+        /* Payment Method Styles */
+        .payment-method {
+            transition: all 0.3s ease;
+            border: 2px solid transparent;
+        }
+        .payment-method:hover {
+            border-color: #3b82f6;
+            transform: translateY(-2px);
+        }
+        .payment-method.selected {
+            border-color: #3b82f6;
+            background-color: rgba(59, 130, 246, 0.1);
+        }
+        .payment-logo {
+            width: 60px;
+            height: 40px;
+            object-fit: contain;
+        }
+        .step-indicator {
+            background: linear-gradient(45deg, #3b82f6, #1d4ed8);
+        }
+        .success-animation {
+            animation: successPulse 0.6s ease-in-out;
+        }
+        @keyframes successPulse {
+            0% { transform: scale(0.8); opacity: 0; }
+            50% { transform: scale(1.1); opacity: 1; }
+            100% { transform: scale(1); opacity: 1; }
+        }
+    </style>
+</head>
+<body class="bg-gray-900 text-white min-h-screen">
+    <!-- Header -->
+    <header class="bg-gray-800 shadow-lg sticky top-0 z-50">
+        <div class="container mx-auto px-4 py-4">
+            <div class="flex items-center justify-between">
+                <div class="flex items-center space-x-4">
+                    <div class="text-2xl font-bold text-blue-400">
+                        <i class="fas fa-tv mr-2"></i>Global TV
+                    </div>
+                    <nav class="hidden md:flex space-x-6">
+                        <a href="#" id="navChannels" class="text-blue-400 font-semibold">Live TV</a>
+                        <a href="#" id="navMovies" class="text-gray-300 hover:text-white">Movies</a>
+                        <a href="#" id="navSeries" class="text-gray-300 hover:text-white">Series</a>
+                        <a href="#" id="navHighlights" class="text-gray-300 hover:text-white">Sports</a>
+                    </nav>
+                </div>
+                <div class="flex items-center space-x-4">
+                    <div class="connection-status text-green-400 text-sm font-semibold">
+                        🟢 Live
+                    </div>
+                    <div class="view-toggle flex bg-gray-700 rounded-lg p-1">
+                        <button id="gridViewBtn" class="px-3 py-1 rounded bg-blue-600 text-white transition-all">
+                            <i class="fas fa-th-large"></i>
+                        </button>
+                        <button id="listViewBtn" class="px-3 py-1 rounded text-gray-300 hover:text-white transition-all">
+                            <i class="fas fa-list"></i>
+                        </button>
+                    </div>
+                    <button id="upgradeBtn" class="bg-gradient-to-r from-yellow-500 to-orange-500 hover:from-yellow-600 hover:to-orange-600 px-4 py-2 rounded-lg font-semibold transition-all mr-2">
+                        <i class="fas fa-crown mr-1"></i>Upgrade to Premium
+                    </button>
+                    <button id="signInBtn" class="bg-blue-600 hover:bg-blue-700 px-4 py-2 rounded-lg font-semibold transition-colors">
+                        Sign In
+                    </button>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <!-- Main Content -->
+    <main class="container mx-auto px-4 py-8">
+        <!-- Hero Section -->
+        <section class="mb-12 text-center">
+            <h1 class="text-4xl md:text-6xl font-bold mb-4 bg-gradient-to-r from-blue-400 to-purple-600 bg-clip-text text-transparent">
+                Live TV Streaming
+            </h1>
+            <p class="text-xl text-gray-300 mb-8">Watch your favorite Bangladeshi channels live in HD quality</p>
+            <div class="flex justify-center items-center space-x-4 text-sm text-gray-400">
+                <span class="flex items-center">
+                    <div class="w-2 h-2 bg-green-500 rounded-full mr-2 live-indicator"></div>
+                    Live Streaming
+                </span>
+                <span>•</span>
+                <span>HD Quality</span>
+                <span>•</span>
+                <span>24/7 Available</span>
+            </div>
+        </section>
+
+        <!-- Content Section -->
+        <section class="mb-12">
+            <div class="flex items-center justify-between mb-8">
+                <h2 id="contentTitle" class="text-3xl font-bold">Live TV Channels</h2>
+                <div class="text-sm text-gray-400">
+                    <span class="text-green-400">●</span> Free
+                    <span class="text-yellow-400 ml-4">●</span> Premium
+                </div>
+            </div>
+
+            <div id="contentContainer" class="grid-view">
+                <div id="contentGrid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
+                    <!-- Content will be populated by JavaScript -->
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <!-- Premium Upgrade Modal -->
+    <div id="upgradeModal" class="fixed inset-0 bg-black bg-opacity-90 z-50 hidden flex items-center justify-center p-4">
+        <div class="bg-gray-800 rounded-xl max-w-4xl w-full max-h-full overflow-y-auto">
+            <!-- Header -->
+            <div class="flex items-center justify-between p-6 border-b border-gray-700">
+                <div class="flex items-center space-x-3">
+                    <div class="w-12 h-12 bg-gradient-to-r from-yellow-500 to-orange-500 rounded-full flex items-center justify-center">
+                        <i class="fas fa-crown text-white text-xl"></i>
+                    </div>
+                    <div>
+                        <h2 class="text-2xl font-bold">Upgrade to Premium</h2>
+                        <p class="text-gray-400">Unlock all channels and exclusive content</p>
+                    </div>
+                </div>
+                <button id="closeUpgrade" class="text-gray-400 hover:text-white text-2xl p-2">
+                    <i class="fas fa-times"></i>
+                </button>
+            </div>
+
+            <!-- Premium Benefits -->
+            <div class="p-6 border-b border-gray-700">
+                <h3 class="text-xl font-bold mb-4">Premium Benefits</h3>
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div class="flex items-center space-x-3">
+                        <i class="fas fa-check-circle text-green-400"></i>
+                        <span>Access to all premium channels</span>
+                    </div>
+                    <div class="flex items-center space-x-3">
+                        <i class="fas fa-check-circle text-green-400"></i>
+                        <span>HD & 4K streaming quality</span>
+                    </div>
+                    <div class="flex items-center space-x-3">
+                        <i class="fas fa-check-circle text-green-400"></i>
+                        <span>Ad-free viewing experience</span>
+                    </div>
+                    <div class="flex items-center space-x-3">
+                        <i class="fas fa-check-circle text-green-400"></i>
+                        <span>Exclusive movies & series</span>
+                    </div>
+                    <div class="flex items-center space-x-3">
+                        <i class="fas fa-check-circle text-green-400"></i>
+                        <span>Multiple device streaming</span>
+                    </div>
+                    <div class="flex items-center space-x-3">
+                        <i class="fas fa-check-circle text-green-400"></i>
+                        <span>Priority customer support</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Pricing Plans -->
+            <div class="p-6 border-b border-gray-700">
+                <h3 class="text-xl font-bold mb-4">Choose Your Plan</h3>
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                    <div class="pricing-plan bg-gray-700 rounded-lg p-4 cursor-pointer border-2 border-transparent hover:border-blue-500 transition-all" data-plan="monthly" data-price="299">
+                        <div class="text-center">
+                            <h4 class="font-bold text-lg">Monthly</h4>
+                            <div class="text-3xl font-bold text-blue-400 my-2">৳299</div>
+                            <p class="text-gray-400 text-sm">Per month</p>
+                        </div>
+                    </div>
+                    <div class="pricing-plan bg-gray-700 rounded-lg p-4 cursor-pointer border-2 border-blue-500 bg-opacity-50 relative" data-plan="yearly" data-price="2999">
+                        <div class="absolute -top-2 left-1/2 transform -translate-x-1/2">
+                            <span class="bg-green-500 text-white px-3 py-1 rounded-full text-xs font-bold">POPULAR</span>
+                        </div>
+                        <div class="text-center">
+                            <h4 class="font-bold text-lg">Yearly</h4>
+                            <div class="text-3xl font-bold text-blue-400 my-2">৳2,999</div>
+                            <p class="text-gray-400 text-sm">Per year</p>
+                            <p class="text-green-400 text-xs mt-1">Save ৳589!</p>
+                        </div>
+                    </div>
+                    <div class="pricing-plan bg-gray-700 rounded-lg p-4 cursor-pointer border-2 border-transparent hover:border-blue-500 transition-all" data-plan="lifetime" data-price="9999">
+                        <div class="text-center">
+                            <h4 class="font-bold text-lg">Lifetime</h4>
+                            <div class="text-3xl font-bold text-blue-400 my-2">৳9,999</div>
+                            <p class="text-gray-400 text-sm">One-time payment</p>
+                            <p class="text-yellow-400 text-xs mt-1">Best Value!</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Payment Methods -->
+            <div class="p-6">
+                <h3 class="text-xl font-bold mb-4">Choose Payment Method</h3>
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
+                    <!-- bKash -->
+                    <div class="payment-method bg-gray-700 rounded-lg p-4 cursor-pointer" data-method="bkash">
+                        <div class="flex items-center space-x-3">
+                            <div class="w-12 h-8 bg-pink-600 rounded flex items-center justify-center">
+                                <span class="text-white font-bold text-sm">bKash</span>
+                            </div>
+                            <div>
+                                <h4 class="font-semibold">bKash</h4>
+                                <p class="text-gray-400 text-sm">Mobile Banking</p>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Nagad -->
+                    <div class="payment-method bg-gray-700 rounded-lg p-4 cursor-pointer" data-method="nagad">
+                        <div class="flex items-center space-x-3">
+                            <div class="w-12 h-8 bg-orange-600 rounded flex items-center justify-center">
+                                <span class="text-white font-bold text-sm">Nagad</span>
+                            </div>
+                            <div>
+                                <h4 class="font-semibold">Nagad</h4>
+                                <p class="text-gray-400 text-sm">Digital Payment</p>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Bank Transfer -->
+                    <div class="payment-method bg-gray-700 rounded-lg p-4 cursor-pointer" data-method="bank">
+                        <div class="flex items-center space-x-3">
+                            <div class="w-12 h-8 bg-blue-600 rounded flex items-center justify-center">
+                                <i class="fas fa-university text-white"></i>
+                            </div>
+                            <div>
+                                <h4 class="font-semibold">Bank Transfer</h4>
+                                <p class="text-gray-400 text-sm">Direct Banking</p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Payment Instructions -->
+                <div id="paymentInstructions" class="hidden">
+                    <!-- bKash Instructions -->
+                    <div id="bkashInstructions" class="payment-instructions hidden">
+                        <div class="bg-pink-50 border border-pink-200 rounded-lg p-6 mb-6">
+                            <div class="flex items-center space-x-3 mb-4">
+                                <div class="w-12 h-8 bg-pink-600 rounded flex items-center justify-center">
+                                    <span class="text-white font-bold text-sm">bKash</span>
+                                </div>
+                                <h4 class="text-xl font-bold text-gray-800">bKash Payment Instructions</h4>
+                            </div>
+                            
+                            <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                                <div class="text-gray-700">
+                                    <h5 class="font-bold mb-3 text-pink-600">Step-by-Step Guide:</h5>
+                                    <ol class="space-y-2 text-sm">
+                                        <li class="flex items-start space-x-2">
+                                            <span class="step-indicator w-6 h-6 rounded-full text-white text-xs flex items-center justify-center flex-shrink-0 mt-0.5">1</span>
+                                            <span>Dial *247# from your mobile or open bKash app</span>
+                                        </li>
+                                        <li class="flex items-start space-x-2">
+                                            <span class="step-indicator w-6 h-6 rounded-full text-white text-xs flex items-center justify-center flex-shrink-0 mt-0.5">2</span>
+                                            <span>Select "Send Money" option</span>
+                                        </li>
+                                        <li class="flex items-start space-x-2">
+                                            <span class="step-indicator w-6 h-6 rounded-full text-white text-xs flex items-center justify-center flex-shrink-0 mt-0.5">3</span>
+                                            <span>Enter merchant number: <strong class="text-pink-600">01712345678</strong></span>
+                                        </li>
+                                        <li class="flex items-start space-x-2">
+                                            <span class="step-indicator w-6 h-6 rounded-full text-white text-xs flex items-center justify-center flex-shrink-0 mt-0.5">4</span>
+                                            <span>Enter amount: <strong class="text-pink-600" id="bkashAmount">৳299</strong></span>
+                                        </li>
+                                        <li class="flex items-start space-x-2">
+                                            <span class="step-indicator w-6 h-6 rounded-full text-white text-xs flex items-center justify-center flex-shrink-0 mt-0.5">5</span>
+                                            <span>Enter your bKash PIN and confirm</span>
+                                        </li>
+                                        <li class="flex items-start space-x-2">
+                                            <span class="step-indicator w-6 h-6 rounded-full text-white text-xs flex items-center justify-center flex-shrink-0 mt-0.5">6</span>
+                                            <span>Save the transaction ID from SMS</span>
+                                        </li>
+                                    </ol>
+                                </div>
+                                
+                                <div class="bg-white rounded-lg p-4 border">
+                                    <h5 class="font-bold mb-3 text-gray-800">Payment Details:</h5>
+                                    <div class="space-y-2 text-sm text-gray-700">
+                                        <div class="flex justify-between">
+                                            <span>Merchant Number:</span>
+                                            <span class="font-bold text-pink-600">01712345678</span>
+                                        </div>
+                                        <div class="flex justify-between">
+                                            <span>Amount:</span>
+                                            <span class="font-bold text-pink-600" id="bkashAmountDetail">৳299</span>
+                                        </div>
+                                        <div class="flex justify-between">
+                                            <span>Reference:</span>
+                                            <span class="font-bold">Global TV Premium</span>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- bKash Form -->
+                        <div class="bg-gray-700 rounded-lg p-6">
+                            <h5 class="font-bold mb-4">Complete Your Payment</h5>
+                            <form id="bkashForm" class="space-y-4">
+                                <div>
+                                    <label class="block text-sm font-medium mb-2">Your bKash Number *</label>
+                                    <input type="tel" name="phone" placeholder="01XXXXXXXXX" class="w-full bg-gray-600 border border-gray-500 rounded-lg px-4 py-3 focus:outline-none focus:border-pink-500" required>
+                                    <p class="text-xs text-gray-400 mt-1">Enter the number you used for payment</p>
+                                </div>
+                                <div>
+                                    <label class="block text-sm font-medium mb-2">Transaction ID *</label>
+                                    <input type="text" name="transactionId" placeholder="8A5B2C9D1E" class="w-full bg-gray-600 border border-gray-500 rounded-lg px-4 py-3 focus:outline-none focus:border-pink-500" required>
+                                    <p class="text-xs text-gray-400 mt-1">Found in your bKash SMS confirmation</p>
+                                </div>
+                                <button type="submit" class="w-full bg-pink-600 hover:bg-pink-700 py-3 rounded-lg font-semibold transition-colors">
+                                    Verify Payment & Activate Premium
+                                </button>
+                            </form>
+                        </div>
+                    </div>
+
+                    <!-- Nagad Instructions -->
+                    <div id="nagadInstructions" class="payment-instructions hidden">
+                        <div class="bg-orange-50 border border-orange-200 rounded-lg p-6 mb-6">
+                            <div class="flex items-center space-x-3 mb-4">
+                                <div class="w-12 h-8 bg-orange-600 rounded flex items-center justify-center">
+                                    <span class="text-white font-bold text-sm">Nagad</span>
+                                </div>
+                                <h4 class="text-xl font-bold text-gray-800">Nagad Payment Instructions</h4>
+                            </div>
+                            
+                            <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                                <div class="text-gray-700">
+                                    <h5 class="font-bold mb-3 text-orange-600">Step-by-Step Guide:</h5>
+                                    <ol class="space-y-2 text-sm">
+                                        <li class="flex items-start space-x-2">
+                                            <span class="step-indicator w-6 h-6 rounded-full text-white text-xs flex items-center justify-center flex-shrink-0 mt-0.5">1</span>
+                                            <span>Dial *167# from your mobile or open Nagad app</span>
+                                        </li>
+                                        <li class="flex items-start space-x-2">
+                                            <span class="step-indicator w-6 h-6 rounded-full text-white text-xs flex items-center justify-center flex-shrink-0 mt-0.5">2</span>
+                                            <span>Select "Send Money" option</span>
+                                        </li>
+                                        <li class="flex items-start space-x-2">
+                                            <span class="step-indicator w-6 h-6 rounded-full text-white text-xs flex items-center justify-center flex-shrink-0 mt-0.5">3</span>
+                                            <span>Enter merchant number: <strong class="text-orange-600">01787654321</strong></span>
+                                        </li>
+                                        <li class="flex items-start space-x-2">
+                                            <span class="step-indicator w-6 h-6 rounded-full text-white text-xs flex items-center justify-center flex-shrink-0 mt-0.5">4</span>
+                                            <span>Enter amount: <strong class="text-orange-600" id="nagadAmount">৳299</strong></span>
+                                        </li>
+                                        <li class="flex items-start space-x-2">
+                                            <span class="step-indicator w-6 h-6 rounded-full text-white text-xs flex items-center justify-center flex-shrink-0 mt-0.5">5</span>
+                                            <span>Enter reference: <strong class="text-orange-600">GlobalTV</strong></span>
+                                        </li>
+                                        <li class="flex items-start space-x-2">
+                                            <span class="step-indicator w-6 h-6 rounded-full text-white text-xs flex items-center justify-center flex-shrink-0 mt-0.5">6</span>
+                                            <span>Enter your Nagad PIN and confirm</span>
+                                        </li>
+                                        <li class="flex items-start space-x-2">
+                                            <span class="step-indicator w-6 h-6 rounded-full text-white text-xs flex items-center justify-center flex-shrink-0 mt-0.5">7</span>
+                                            <span>Save the transaction ID from confirmation</span>
+                                        </li>
+                                    </ol>
+                                </div>
+                                
+                                <div class="bg-white rounded-lg p-4 border">
+                                    <h5 class="font-bold mb-3 text-gray-800">Payment Details:</h5>
+                                    <div class="space-y-2 text-sm text-gray-700">
+                                        <div class="flex justify-between">
+                                            <span>Merchant Number:</span>
+                                            <span class="font-bold text-orange-600">01787654321</span>
+                                        </div>
+                                        <div class="flex justify-between">
+                                            <span>Amount:</span>
+                                            <span class="font-bold text-orange-600" id="nagadAmountDetail">৳299</span>
+                                        </div>
+                                        <div class="flex justify-between">
+                                            <span>Reference:</span>
+                                            <span class="font-bold">GlobalTV</span>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Nagad Form -->
+                        <div class="bg-gray-700 rounded-lg p-6">
+                            <h5 class="font-bold mb-4">Complete Your Payment</h5>
+                            <form id="nagadForm" class="space-y-4">
+                                <div>
+                                    <label class="block text-sm font-medium mb-2">Your Nagad Number *</label>
+                                    <input type="tel" name="phone" placeholder="01XXXXXXXXX" class="w-full bg-gray-600 border border-gray-500 rounded-lg px-4 py-3 focus:outline-none focus:border-orange-500" required>
+                                    <p class="text-xs text-gray-400 mt-1">Enter the number you used for payment</p>
+                                </div>
+                                <div>
+                                    <label class="block text-sm font-medium mb-2">Transaction ID *</label>
+                                    <input type="text" name="transactionId" placeholder="NGD123456789" class="w-full bg-gray-600 border border-gray-500 rounded-lg px-4 py-3 focus:outline-none focus:border-orange-500" required>
+                                    <p class="text-xs text-gray-400 mt-1">Found in your Nagad confirmation message</p>
+                                </div>
+                                <button type="submit" class="w-full bg-orange-600 hover:bg-orange-700 py-3 rounded-lg font-semibold transition-colors">
+                                    Verify Payment & Activate Premium
+                                </button>
+                            </form>
+                        </div>
+                    </div>
+
+                    <!-- Bank Transfer Instructions -->
+                    <div id="bankInstructions" class="payment-instructions hidden">
+                        <div class="bg-blue-50 border border-blue-200 rounded-lg p-6 mb-6">
+                            <div class="flex items-center space-x-3 mb-4">
+                                <div class="w-12 h-8 bg-blue-600 rounded flex items-center justify-center">
+                                    <i class="fas fa-university text-white"></i>
+                                </div>
+                                <h4 class="text-xl font-bold text-gray-800">Bank Transfer Instructions</h4>
+                            </div>
+                            
+                            <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                                <div class="text-gray-700">
+                                    <h5 class="font-bold mb-3 text-blue-600">Transfer Methods:</h5>
+                                    <div class="space-y-4 text-sm">
+                                        <div>
+                                            <h6 class="font-semibold text-blue-600 mb-2">Online Banking:</h6>
+                                            <ol class="space-y-1 ml-4">
+                                                <li>• Login to your online banking</li>
+                                                <li>• Select "Fund Transfer" or "Send Money"</li>
+                                                <li>• Enter our account details</li>
+                                                <li>• Add reference: "GlobalTV Premium"</li>
+                                                <li>• Complete the transfer</li>
+                                            </ol>
+                                        </div>
+                                        
+                                        <div>
+                                            <h6 class="font-semibold text-blue-600 mb-2">ATM/Branch:</h6>
+                                            <ol class="space-y-1 ml-4">
+                                                <li>• Visit any branch or ATM</li>
+                                                <li>• Use account transfer option</li>
+                                                <li>• Enter our account number</li>
+                                                <li>• Mention "GlobalTV Premium" as reference</li>
+                                                <li>• Keep the receipt</li>
+                                            </ol>
+                                        </div>
+                                    </div>
+                                </div>
+                                
+                                <div class="bg-white rounded-lg p-4 border">
+                                    <h5 class="font-bold mb-3 text-gray-800">Bank Account Details:</h5>
+                                    <div class="space-y-3 text-sm text-gray-700">
+                                        <div>
+                                            <span class="text-gray-600">Account Name:</span>
+                                            <div class="font-bold text-blue-600">Global TV Limited</div>
+                                        </div>
+                                        <div>
+                                            <span class="text-gray-600">Account Number:</span>
+                                            <div class="font-bold text-blue-600">1234567890123</div>
+                                        </div>
+                                        <div>
+                                            <span class="text-gray-600">Bank Name:</span>
+                                            <div class="font-bold">Dutch-Bangla Bank Limited</div>
+                                        </div>
+                                        <div>
+                                            <span class="text-gray-600">Branch:</span>
+                                            <div class="font-bold">Dhanmondi Branch</div>
+                                        </div>
+                                        <div>
+                                            <span class="text-gray-600">Routing Number:</span>
+                                            <div class="font-bold">090261234</div>
+                                        </div>
+                                        <div>
+                                            <span class="text-gray-600">Amount:</span>
+                                            <div class="font-bold text-blue-600" id="bankAmount">৳299</div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Bank Form -->
+                        <div class="bg-gray-700 rounded-lg p-6">
+                            <h5 class="font-bold mb-4">Complete Your Payment</h5>
+                            <form id="bankForm" class="space-y-4">
+                                <div>
+                                    <label class="block text-sm font-medium mb-2">Your Account Number *</label>
+                                    <input type="text" name="accountNumber" placeholder="Your bank account number" class="w-full bg-gray-600 border border-gray-500 rounded-lg px-4 py-3 focus:outline-none focus:border-blue-500" required>
+                                    <p class="text-xs text-gray-400 mt-1">Account from which you made the transfer</p>
+                                </div>
+                                <div>
+                                    <label class="block text-sm font-medium mb-2">Transaction Reference *</label>
+                                    <input type="text" name="transactionRef" placeholder="Transaction reference/receipt number" class="w-full bg-gray-600 border border-gray-500 rounded-lg px-4 py-3 focus:outline-none focus:border-blue-500" required>
+                                    <p class="text-xs text-gray-400 mt-1">Reference number from your bank receipt</p>
+                                </div>
+                                <div>
+                                    <label class="block text-sm font-medium mb-2">Bank Name *</label>
+                                    <select name="bankName" class="w-full bg-gray-600 border border-gray-500 rounded-lg px-4 py-3 focus:outline-none focus:border-blue-500" required>
+                                        <option value="">Select your bank</option>
+                                        <option value="dutch-bangla">Dutch-Bangla Bank</option>
+                                        <option value="brac">BRAC Bank</option>
+                                        <option value="city">City Bank</option>
+                                        <option value="eastern">Eastern Bank</option>
+                                        <option value="islami">Islami Bank</option>
+                                        <option value="janata">Janata Bank</option>
+                                        <option value="sonali">Sonali Bank</option>
+                                        <option value="other">Other</option>
+                                    </select>
+                                </div>
+                                <button type="submit" class="w-full bg-blue-600 hover:bg-blue-700 py-3 rounded-lg font-semibold transition-colors">
+                                    Verify Payment & Activate Premium
+                                </button>
+                            </form>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Payment Success Modal -->
+    <div id="paymentSuccessModal" class="fixed inset-0 bg-black bg-opacity-90 z-60 hidden flex items-center justify-center p-4">
+        <div class="bg-gray-800 rounded-xl max-w-md w-full p-8 text-center success-animation">
+            <div class="w-20 h-20 bg-green-500 rounded-full flex items-center justify-center mx-auto mb-6">
+                <i class="fas fa-check text-white text-3xl"></i>
+            </div>
+            <h2 class="text-2xl font-bold mb-4">Payment Successful!</h2>
+            <p class="text-gray-300 mb-6">Your premium subscription has been activated. You now have access to all premium channels and content.</p>
+            <div class="space-y-3 mb-6">
+                <div class="flex items-center justify-center space-x-2">
+                    <i class="fas fa-crown text-yellow-400"></i>
+                    <span>Premium Access Activated</span>
+                </div>
+                <div class="flex items-center justify-center space-x-2">
+                    <i class="fas fa-tv text-blue-400"></i>
+                    <span>All Channels Unlocked</span>
+                </div>
+                <div class="flex items-center justify-center space-x-2">
+                    <i class="fas fa-hd-video text-green-400"></i>
+                    <span>HD Quality Enabled</span>
+                </div>
+            </div>
+            <button id="closeSuccessModal" class="w-full bg-blue-600 hover:bg-blue-700 py-3 rounded-lg font-semibold transition-colors">
+                Start Watching Premium Content
+            </button>
+        </div>
+    </div>
+
+    <!-- Video Player Modal -->
+    <div id="videoModal" class="fixed inset-0 bg-black bg-opacity-90 z-50 hidden flex items-center justify-center p-4">
+        <div id="playerContainer" class="bg-gray-800 rounded-xl max-w-6xl w-full max-h-full overflow-hidden transition-all duration-300">
+            <!-- Player Header -->
+            <div class="flex items-center justify-between p-4 border-b border-gray-700">
+                <div class="flex items-center space-x-3">
+                    <img id="modalChannelLogo" src="" alt="" class="w-10 h-10 rounded">
+                    <div>
+                        <h3 id="modalChannelName" class="font-bold text-lg"></h3>
+                        <div class="flex items-center space-x-4 text-sm text-gray-400">
+                            <span id="modalChannelCategory"></span>
+                            <span class="flex items-center">
+                                <i class="fas fa-users mr-1"></i>
+                                <span id="viewerCount">1,247</span> watching
+                            </span>
+                            <span class="flex items-center">
+                                <i class="fas fa-clock mr-1"></i>
+                                <span id="streamUptime">2h 15m</span>
+                            </span>
+                        </div>
+                    </div>
+                </div>
+                <div class="flex items-center space-x-2">
+                    <button id="theaterModeBtn" class="text-gray-400 hover:text-white p-2 rounded" title="Theater Mode">
+                        <i class="fas fa-expand-arrows-alt"></i>
+                    </button>
+                    <button id="closeModal" class="text-gray-400 hover:text-white text-2xl p-2">
+                        <i class="fas fa-times"></i>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Video Container with Custom Controls -->
+            <div class="relative video-container group">
+                <video id="hlsPlayer" autoplay class="w-full h-full bg-black">
+                    Your browser does not support the video tag.
+                </video>
+                
+                <!-- Custom Video Controls Overlay -->
+                <div id="videoControls" class="absolute bottom-0 left-0 right-0 bg-gradient-to-t from-black via-black/50 to-transparent p-4 opacity-0 group-hover:opacity-100 transition-opacity duration-300">
+                    <!-- Progress Bar -->
+                    <div class="mb-4">
+                        <div class="flex items-center space-x-2 text-xs text-gray-300 mb-1">
+                            <span class="flex items-center text-red-400">
+                                <div class="w-2 h-2 bg-red-500 rounded-full mr-1 live-indicator"></div>
+                                LIVE
+                            </span>
+                            <span id="streamStats" class="text-gray-400">1080p • 5.2 Mbps • Buffer: 98%</span>
+                        </div>
+                        <div class="w-full bg-gray-600 rounded-full h-1">
+                            <div class="bg-red-500 h-1 rounded-full w-full"></div>
+                        </div>
+                    </div>
+
+                    <!-- Control Buttons -->
+                    <div class="flex items-center justify-between">
+                        <div class="flex items-center space-x-3">
+                            <button id="playPauseBtn" class="text-white hover:text-blue-400 text-xl">
+                                <i class="fas fa-pause"></i>
+                            </button>
+                            
+                            <!-- Volume Control -->
+                            <div class="flex items-center space-x-2">
+                                <button id="volumeBtn" class="text-white hover:text-blue-400">
+                                    <i class="fas fa-volume-up"></i>
+                                </button>
+                                <input type="range" id="volumeSlider" min="0" max="100" value="100" class="w-20 h-1 bg-gray-600 rounded-lg appearance-none cursor-pointer">
+                            </div>
+
+                            <!-- Speed Control -->
+                            <select id="speedSelector" class="bg-gray-700 text-white px-2 py-1 rounded text-sm">
+                                <option value="0.5">0.5x</option>
+                                <option value="0.75">0.75x</option>
+                                <option value="1" selected>1x</option>
+                                <option value="1.25">1.25x</option>
+                                <option value="1.5">1.5x</option>
+                                <option value="2">2x</option>
+                            </select>
+                        </div>
+
+                        <div class="flex items-center space-x-2">
+                            <!-- Quality Selector -->
+                            <select id="qualitySelector" class="bg-gray-700 text-white px-3 py-1 rounded text-sm">
+                                <option value="-1">Auto Quality</option>
+                            </select>
+
+                            <!-- Advanced Controls -->
+                            <button id="pipBtn" class="text-white hover:text-blue-400 p-1" title="Picture in Picture">
+                                <i class="fas fa-external-link-alt"></i>
+                            </button>
+                            
+                            <button id="shareBtn" class="text-white hover:text-blue-400 p-1" title="Share">
+                                <i class="fas fa-share-alt"></i>
+                            </button>
+                            
+                            <button id="favoriteBtn" class="text-white hover:text-yellow-400 p-1" title="Add to Favorites">
+                                <i class="far fa-heart"></i>
+                            </button>
+
+                            <button id="fullscreenBtn" class="text-white hover:text-blue-400 p-1" title="Fullscreen">
+                                <i class="fas fa-expand"></i>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Loading Indicator -->
+                <div id="loadingIndicator" class="absolute inset-0 flex items-center justify-center bg-black bg-opacity-50 hidden">
+                    <div class="text-center">
+                        <div class="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-500 mb-4"></div>
+                        <p class="text-white">Loading stream...</p>
+                    </div>
+                </div>
+
+                <!-- Connection Quality Indicator -->
+                <div class="absolute top-4 right-4">
+                    <div id="connectionQuality" class="flex items-center space-x-1 bg-black bg-opacity-50 px-2 py-1 rounded text-xs text-white">
+                        <div class="w-1 h-3 bg-green-500 rounded"></div>
+                        <div class="w-1 h-3 bg-green-500 rounded"></div>
+                        <div class="w-1 h-3 bg-green-500 rounded"></div>
+                        <div class="w-1 h-3 bg-gray-400 rounded"></div>
+                        <span class="ml-1">Excellent</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Chat and Info Panel -->
+            <div class="flex border-t border-gray-700">
+                <!-- Stream Info -->
+                <div class="flex-1 p-4">
+                    <div class="flex items-center justify-between mb-4">
+                        <h4 class="font-bold text-lg">Stream Information</h4>
+                        <div class="flex items-center space-x-2 text-sm text-gray-400">
+                            <span class="flex items-center">
+                                <div class="w-2 h-2 bg-green-500 rounded-full mr-2 live-indicator"></div>
+                                Broadcasting Live
+                            </span>
+                        </div>
+                    </div>
+                    
+                    <div class="grid grid-cols-2 gap-4 text-sm">
+                        <div>
+                            <span class="text-gray-400">Resolution:</span>
+                            <span class="text-white ml-2" id="currentResolution">1920x1080</span>
+                        </div>
+                        <div>
+                            <span class="text-gray-400">Bitrate:</span>
+                            <span class="text-white ml-2" id="currentBitrate">5.2 Mbps</span>
+                        </div>
+                        <div>
+                            <span class="text-gray-400">Codec:</span>
+                            <span class="text-white ml-2">H.264</span>
+                        </div>
+                        <div>
+                            <span class="text-gray-400">Latency:</span>
+                            <span class="text-white ml-2" id="streamLatency">2.1s</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Live Chat -->
+                <div class="w-80 border-l border-gray-700 p-4">
+                    <h4 class="font-bold mb-4">Live Chat</h4>
+                    <div id="chatMessages" class="h-32 overflow-y-auto mb-4 space-y-2 text-sm">
+                        <div class="flex items-start space-x-2">
+                            <span class="text-blue-400 font-semibold">User123:</span>
+                            <span class="text-gray-300">Great stream quality! 📺</span>
+                        </div>
+                        <div class="flex items-start space-x-2">
+                            <span class="text-green-400 font-semibold">TVFan:</span>
+                            <span class="text-gray-300">Love this channel 💖</span>
+                        </div>
+                        <div class="flex items-start space-x-2">
+                            <span class="text-purple-400 font-semibold">Viewer99:</span>
+                            <span class="text-gray-300">HD quality is amazing!</span>
+                        </div>
+                    </div>
+                    <div class="flex space-x-2">
+                        <input type="text" placeholder="Type a message..." class="flex-1 bg-gray-700 border border-gray-600 rounded px-3 py-2 text-sm focus:outline-none focus:border-blue-500">
+                        <button class="bg-blue-600 hover:bg-blue-700 px-3 py-2 rounded text-sm">
+                            <i class="fas fa-paper-plane"></i>
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Sign In Modal -->
+    <div id="signInModal" class="fixed inset-0 bg-black bg-opacity-50 z-50 hidden flex items-center justify-center p-4">
+        <div class="bg-gray-800 rounded-xl p-8 max-w-md w-full">
+            <div class="text-center mb-6">
+                <h2 class="text-2xl font-bold mb-2">Welcome to Global TV</h2>
+                <p class="text-gray-400">Sign in to access all channels</p>
+            </div>
+            <form id="signInForm" class="space-y-4">
+                <div>
+                    <input type="email" placeholder="Email" class="w-full bg-gray-700 border border-gray-600 rounded-lg px-4 py-3 focus:outline-none focus:border-blue-500">
+                </div>
+                <div>
+                    <input type="password" placeholder="Password" class="w-full bg-gray-700 border border-gray-600 rounded-lg px-4 py-3 focus:outline-none focus:border-blue-500">
+                </div>
+                <button type="submit" class="w-full bg-blue-600 hover:bg-blue-700 py-3 rounded-lg font-semibold transition-colors">
+                    Sign In
+                </button>
+            </form>
+            <div class="text-center mt-4">
+                <button id="closeSignIn" class="text-gray-400 hover:text-white">Cancel</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Firebase Configuration - Real Production Setup
+        const firebaseConfig = {
+            apiKey: "AIzaSyCbmcldEUpGc9J0FHv8AKBv385gBMekPUA",
+            authDomain: "global-tv-88503.firebaseapp.com",
+            databaseURL: "https://global-tv-88503-default-rtdb.europe-west1.firebasedatabase.app",
+            projectId: "global-tv-88503",
+            storageBucket: "global-tv-88503.firebasestorage.app",
+            messagingSenderId: ". ",
+            appId: "1:. :web:2e70fd651485d961369a88",
+            measurementId: "G-40S60LTN8H"
+        };
+
+        // Initialize Firebase
+        firebase.initializeApp(firebaseConfig);
+        const auth = firebase.auth();
+        const database = firebase.database();
+        
+        // Real-time connection status
+        let isFirebaseConnected = false;
+        let connectionRef = database.ref('.info/connected');
+
+        // Firebase Database Structure - Real-time only
+        let channels = [];
+        let movies = [];
+        let series = [];
+        let matchHighlights = [];
+        let currentContent = 'channels';
+
+        // Payment system variables
+        let selectedPlan = 'yearly';
+        let selectedPaymentMethod = null;
+        let planPrices = {
+            monthly: 299,
+            yearly: 2999,
+            lifetime: 9999
+        };
+
+        // Initialize Firebase data with real-time connection
+        function initializeFirebaseData() {
+            // Monitor Firebase connection status
+            connectionRef.on('value', (snapshot) => {
+                isFirebaseConnected = snapshot.val();
+                updateConnectionStatus();
+                
+                if (isFirebaseConnected) {
+                    console.log('🔥 Firebase connected - Real-time data active');
+                    // Initialize real-time data sync when connected
+                    setupRealtimeSync();
+                } else {
+                    console.log('🔥 Firebase disconnected - Waiting for connection...');
+                    // Show loading state when offline
+                    showLoadingState();
+                }
+            });
+        }
+
+        // Setup real-time Firebase data synchronization
+        function setupRealtimeSync() {
+            // Real-time channels sync
+            database.ref('channels').on('value', (snapshot) => {
+                if (snapshot.exists()) {
+                    channels = Object.values(snapshot.val());
+                    console.log(`📺 Synced ${channels.length} channels from Firebase`);
+                } else {
+                    channels = [];
+                    console.log('📺 No channels found in Firebase database');
+                }
+                if (currentContent === 'channels') renderContent();
+            });
+
+            // Real-time movies sync
+            database.ref('movies').on('value', (snapshot) => {
+                if (snapshot.exists()) {
+                    movies = Object.values(snapshot.val());
+                    console.log(`🎬 Synced ${movies.length} movies from Firebase`);
+                } else {
+                    movies = [];
+                    console.log('🎬 No movies found in Firebase database');
+                }
+                if (currentContent === 'movies') renderContent();
+            });
+
+            // Real-time series sync
+            database.ref('series').on('value', (snapshot) => {
+                if (snapshot.exists()) {
+                    series = Object.values(snapshot.val());
+                    console.log(`📺 Synced ${series.length} series from Firebase`);
+                } else {
+                    series = [];
+                    console.log('📺 No series found in Firebase database');
+                }
+                if (currentContent === 'series') renderContent();
+            });
+
+            // Real-time sports highlights sync
+            database.ref('matchHighlights').on('value', (snapshot) => {
+                if (snapshot.exists()) {
+                    matchHighlights = Object.values(snapshot.val());
+                    console.log(`⚽ Synced ${matchHighlights.length} highlights from Firebase`);
+                } else {
+                    matchHighlights = [];
+                    console.log('⚽ No highlights found in Firebase database');
+                }
+                if (currentContent === 'highlights') renderContent();
+            });
+
+            // Real-time viewer count updates
+            database.ref('analytics/totalViewers').on('value', (snapshot) => {
+                if (snapshot.exists()) {
+                    updateGlobalViewerCount(snapshot.val());
+                }
+            });
+
+            // Real-time live chat sync
+            database.ref('liveChat').limitToLast(50).on('child_added', (snapshot) => {
+                if (snapshot.exists()) {
+                    addChatMessage(snapshot.val());
+                }
+            });
+
+            // Real-time payment tracking
+            database.ref('payments').on('child_added', (snapshot) => {
+                if (snapshot.exists()) {
+                    console.log('💳 New payment received:', snapshot.val());
+                }
+            });
+        }
+
+        // Show loading state when Firebase is disconnected
+        function showLoadingState() {
+            const container = document.getElementById('contentGrid');
+            const titleElement = document.getElementById('contentTitle');
+            
+            titleElement.textContent = 'Connecting to Firebase...';
+            container.innerHTML = `
+                <div class="col-span-full flex flex-col items-center justify-center py-16">
+                    <div class="animate-spin rounded-full h-16 w-16 border-b-2 border-blue-500 mb-4"></div>
+                    <h3 class="text-xl font-bold mb-2">Connecting to Firebase</h3>
+                    <p class="text-gray-400 text-center">Establishing real-time connection to load content...</p>
+                </div>
+            `;
+        }
+
+
+
+        // Real-time helper functions
+        function updateConnectionStatus() {
+            const statusElement = document.querySelector('.connection-status');
+            if (statusElement) {
+                statusElement.textContent = isFirebaseConnected ? '🟢 Live' : '🔴 Offline';
+                statusElement.className = `connection-status ${isFirebaseConnected ? 'text-green-400' : 'text-red-400'}`;
+            }
+        }
+
+        function updateGlobalViewerCount(count) {
+            const elements = document.querySelectorAll('.global-viewer-count');
+            elements.forEach(el => {
+                el.textContent = count.toLocaleString();
+            });
+        }
+
+        function addChatMessage(message) {
+            const chatContainer = document.getElementById('chatMessages');
+            if (chatContainer) {
+                const messageDiv = document.createElement('div');
+                messageDiv.className = 'flex items-start space-x-2';
+                messageDiv.innerHTML = `
+                    <span class="text-blue-400 font-semibold">${message.username}:</span>
+                    <span class="text-gray-300">${message.text}</span>
+                `;
+                chatContainer.appendChild(messageDiv);
+                chatContainer.scrollTop = chatContainer.scrollHeight;
+                
+                // Keep only last 50 messages
+                while (chatContainer.children.length > 50) {
+                    chatContainer.removeChild(chatContainer.firstChild);
+                }
+            }
+        }
+
+        // Add real-time analytics tracking
+        function trackViewerJoin(contentId, contentType) {
+            if (isFirebaseConnected) {
+                const viewerRef = database.ref(`analytics/viewers/${contentType}/${contentId}`);
+                viewerRef.transaction((currentCount) => {
+                    return (currentCount || 0) + 1;
+                });
+            }
+        }
+
+        function trackViewerLeave(contentId, contentType) {
+            if (isFirebaseConnected) {
+                const viewerRef = database.ref(`analytics/viewers/${contentType}/${contentId}`);
+                viewerRef.transaction((currentCount) => {
+                    return Math.max(0, (currentCount || 0) - 1);
+                });
+            }
+        }
+
+
+
+        let currentView = 'grid';
+        let isSignedIn = false;
+        let isPremiumUser = false;
+        let hlsInstance = null;
+
+        // Initialize the app
+        document.addEventListener('DOMContentLoaded', function() {
+            initializeFirebaseData();
+            setupEventListeners();
+            renderContent();
+        });
+
+        function renderContent() {
+            const container = document.getElementById('contentGrid');
+            const contentContainer = document.getElementById('contentContainer');
+            const titleElement = document.getElementById('contentTitle');
+            
+            container.innerHTML = '';
+            
+            let currentData = [];
+            let title = '';
+            
+            switch(currentContent) {
+                case 'channels':
+                    currentData = channels;
+                    title = 'Live TV Channels';
+                    break;
+                case 'movies':
+                    currentData = movies;
+                    title = 'Movies Collection';
+                    break;
+                case 'series':
+                    currentData = series;
+                    title = 'TV Series';
+                    break;
+                case 'highlights':
+                    currentData = matchHighlights;
+                    title = 'Sports Highlights';
+                    break;
+            }
+            
+            titleElement.textContent = title;
+            
+            // Show empty state if no data
+            if (!currentData || currentData.length === 0) {
+                container.innerHTML = `
+                    <div class="col-span-full flex flex-col items-center justify-center py-16">
+                        <div class="text-6xl mb-4">📺</div>
+                        <h3 class="text-xl font-bold mb-2">No ${title} Available</h3>
+                        <p class="text-gray-400 text-center">Content will appear here when added to Firebase database.</p>
+                        ${isFirebaseConnected ? 
+                            '<p class="text-green-400 text-sm mt-2">✅ Connected to Firebase - Waiting for data</p>' : 
+                            '<p class="text-red-400 text-sm mt-2">❌ Disconnected from Firebase</p>'
+                        }
+                    </div>
+                `;
+            } else {
+                currentData.forEach(item => {
+                    const element = createContentElement(item, currentContent);
+                    container.appendChild(element);
+                });
+            }
+
+            // Update container class based on current view
+            contentContainer.className = currentView === 'grid' ? 'grid-view' : 'list-view';
+            if (currentView === 'list') {
+                container.className = 'space-y-2';
+            } else {
+                container.className = 'grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6';
+            }
+        }
+
+        function createContentElement(item, type) {
+            const div = document.createElement('div');
+            const cardClass = type === 'channels' ? 'channel-card' : 
+                             type === 'movies' ? 'movie-card' : 
+                             type === 'series' ? 'series-card' : 'highlight-card';
+            
+            div.className = `content-item ${cardClass} bg-gray-800 rounded-xl overflow-hidden cursor-pointer ${currentView === 'list' ? 'flex items-center p-4' : 'block'}`;
+            
+            const premiumBadge = item.isPremium ? 
+                `<span class="premium-badge px-2 py-1 rounded-full text-xs font-bold">PREMIUM</span>` : 
+                `<span class="bg-green-600 px-2 py-1 rounded-full text-xs font-bold">FREE</span>`;
+
+            if (currentView === 'grid') {
+                if (type === 'channels') {
+                    div.innerHTML = `
+                        <div class="relative">
+                            <img src="${item.logo}" alt="${item.name}" class="w-full h-48 object-cover">
+                            <div class="absolute top-3 right-3">
+                                ${premiumBadge}
+                            </div>
+                            <div class="absolute bottom-3 left-3">
+                                <span class="flex items-center text-sm text-green-400 bg-black bg-opacity-50 px-2 py-1 rounded">
+                                    <div class="w-2 h-2 bg-green-500 rounded-full mr-2 live-indicator"></div>
+                                    LIVE
+                                </span>
+                            </div>
+                        </div>
+                        <div class="p-4">
+                            <h3 class="font-bold text-lg mb-1">${item.name}</h3>
+                            <p class="text-gray-400 text-sm mb-2">${item.category}</p>
+                            <p class="text-gray-500 text-xs">${item.description}</p>
+                        </div>
+                    `;
+                } else if (type === 'movies') {
+                    const stars = '★'.repeat(Math.floor(item.rating)) + '☆'.repeat(5 - Math.floor(item.rating));
+                    div.innerHTML = `
+                        <div class="relative">
+                            <img src="${item.poster}" alt="${item.title}" class="w-full h-64 object-cover">
+                            <div class="absolute top-3 right-3">
+                                ${premiumBadge}
+                            </div>
+                            <div class="absolute bottom-3 left-3">
+                                <span class="bg-black bg-opacity-50 px-2 py-1 rounded text-xs text-white">
+                                    ${item.duration}
+                                </span>
+                            </div>
+                        </div>
+                        <div class="p-4">
+                            <h3 class="font-bold text-lg mb-1">${item.title}</h3>
+                            <p class="text-gray-400 text-sm mb-1">${item.genre} • ${item.year}</p>
+                            <div class="flex items-center mb-2">
+                                <span class="rating-stars text-sm mr-2">${stars}</span>
+                                <span class="text-gray-400 text-xs">${item.rating}/5</span>
+                            </div>
+                            <p class="text-gray-500 text-xs">${item.description}</p>
+                        </div>
+                    `;
+                } else if (type === 'series') {
+                    const stars = '★'.repeat(Math.floor(item.rating)) + '☆'.repeat(5 - Math.floor(item.rating));
+                    div.innerHTML = `
+                        <div class="relative">
+                            <img src="${item.poster}" alt="${item.title}" class="w-full h-64 object-cover">
+                            <div class="absolute top-3 right-3">
+                                ${premiumBadge}
+                            </div>
+                            <div class="absolute bottom-3 left-3">
+                                <span class="bg-black bg-opacity-50 px-2 py-1 rounded text-xs text-white">
+                                    ${item.seasons} Season${item.seasons > 1 ? 's' : ''}
+                                </span>
+                            </div>
+                        </div>
+                        <div class="p-4">
+                            <h3 class="font-bold text-lg mb-1">${item.title}</h3>
+                            <p class="text-gray-400 text-sm mb-1">${item.genre} • ${item.year}</p>
+                            <div class="flex items-center mb-2">
+                                <span class="rating-stars text-sm mr-2">${stars}</span>
+                                <span class="text-gray-400 text-xs">${item.rating}/5</span>
+                            </div>
+                            <p class="text-gray-500 text-xs">${item.episodes} Episodes • ${item.status}</p>
+                        </div>
+                    `;
+                } else if (type === 'highlights') {
+                    div.innerHTML = `
+                        <div class="relative">
+                            <img src="${item.thumbnail}" alt="${item.title}" class="w-full h-48 object-cover">
+                            <div class="absolute top-3 right-3">
+                                ${premiumBadge}
+                            </div>
+                            <div class="absolute bottom-3 left-3">
+                                <span class="bg-black bg-opacity-50 px-2 py-1 rounded text-xs text-white">
+                                    ${item.duration}
+                                </span>
+                            </div>
+                            <div class="absolute top-3 left-3">
+                                <span class="bg-red-600 px-2 py-1 rounded text-xs text-white font-bold">
+                                    ${item.sport.toUpperCase()}
+                                </span>
+                            </div>
+                        </div>
+                        <div class="p-4">
+                            <h3 class="font-bold text-lg mb-1">${item.title}</h3>
+                            <p class="text-gray-400 text-sm mb-1">${item.date}</p>
+                            <p class="text-gray-500 text-xs mb-2">${item.description}</p>
+                            <div class="flex items-center justify-between text-xs">
+                                <span class="text-gray-400">${item.views.toLocaleString()} views</span>
+                                <span class="text-green-400">${item.result}</span>
+                            </div>
+                        </div>
+                    `;
+                }
+            } else {
+                // List view for all content types
+                const image = item.logo || item.poster || item.thumbnail;
+                const title = item.name || item.title;
+                const subtitle = item.category || item.genre || item.sport;
+                
+                div.innerHTML = `
+                    <img src="${image}" alt="${title}" class="content-logo w-16 h-16 rounded-lg object-cover mr-4">
+                    <div class="content-info flex-1">
+                        <div class="flex items-center justify-between mb-1">
+                            <h3 class="font-bold text-lg">${title}</h3>
+                            ${premiumBadge}
+                        </div>
+                        <p class="text-gray-400 text-sm mb-1">${subtitle}</p>
+                        <p class="text-gray-500 text-xs">${item.description}</p>
+                    </div>
+                    <div class="flex items-center space-x-2">
+                        ${type === 'channels' ? `
+                            <span class="flex items-center text-sm text-green-400">
+                                <div class="w-2 h-2 bg-green-500 rounded-full mr-2 live-indicator"></div>
+                                LIVE
+                            </span>
+                        ` : ''}
+                        <i class="fas fa-play-circle text-2xl text-blue-400"></i>
+                    </div>
+                `;
+            }
+
+            div.addEventListener('click', () => playContent(item, type));
+            return div;
+        }
+
+        function playContent(item, type) {
+            if (item.isPremium && !isPremiumUser) {
+                showUpgradeModal();
+                return;
+            }
+
+            // Track viewer join
+            trackViewerJoin(item.id, type);
+
+            // Update modal content based on content type
+            const logo = item.logo || item.poster || item.thumbnail;
+            const title = item.name || item.title;
+            const category = item.category || item.genre || item.sport;
+            
+            document.getElementById('modalChannelLogo').src = logo;
+            document.getElementById('modalChannelName').textContent = title;
+            document.getElementById('modalChannelCategory').textContent = category;
+
+            // Show modal
+            document.getElementById('videoModal').classList.remove('hidden');
+
+            // Store current content for tracking
+            window.currentPlayingContent = { id: item.id, type: type };
+
+            // Initialize player based on content type
+            if (type === 'channels') {
+                initializeHLSPlayer(item.streamUrl);
+            } else {
+                initializeVideoPlayer(item.streamUrl);
+            }
+        }
+
+        function initializeHLSPlayer(streamUrl) {
+            const video = document.getElementById('hlsPlayer');
+            
+            // Clean up previous instance
+            if (hlsInstance) {
+                hlsInstance.destroy();
+                hlsInstance = null;
+            }
+
+            if (Hls.isSupported()) {
+                hlsInstance = new Hls({
+                    // High Quality Settings
+                    enableWorker: true,
+                    lowLatencyMode: true,
+                    backBufferLength: 90,
+                    maxBufferLength: 60,
+                    maxMaxBufferLength: 120,
+                    maxBufferSize: 120 * 1000 * 1000,
+                    maxBufferHole: 0.2,
+                    highBufferWatchdogPeriod: 1,
+                    nudgeOffset: 0.05,
+                    nudgeMaxRetry: 5,
+                    maxFragLookUpTolerance: 0.1,
+                    liveSyncDurationCount: 2,
+                    liveMaxLatencyDurationCount: 8,
+                    // Quality Selection
+                    startLevel: -1, // Auto quality
+                    capLevelToPlayerSize: true,
+                    // Network Optimization
+                    manifestLoadingTimeOut: 10000,
+                    manifestLoadingMaxRetry: 4,
+                    levelLoadingTimeOut: 10000,
+                    levelLoadingMaxRetry: 4,
+                    fragLoadingTimeOut: 20000,
+                    fragLoadingMaxRetry: 6,
+                    // Advanced Settings
+                    abrEwmaFastLive: 3.0,
+                    abrEwmaSlowLive: 9.0,
+                    abrEwmaFastVoD: 3.0,
+                    abrEwmaSlowVoD: 9.0,
+                    maxStarvationDelay: 4,
+                    maxLoadingDelay: 4,
+                    minAutoBitrate: 0,
+                    emeEnabled: true,
+                    // Debug
+                    debug: false
+                });
+
+                hlsInstance.loadSource(streamUrl);
+                hlsInstance.attachMedia(video);
+
+                hlsInstance.on(Hls.Events.MANIFEST_PARSED, function() {
+                    video.play().catch(e => {
+                        console.log('Autoplay prevented:', e);
+                    });
+                    
+                    // Populate quality selector
+                    updateQualitySelector();
+                });
+
+                hlsInstance.on(Hls.Events.LEVEL_LOADED, function() {
+                    updateQualitySelector();
+                });
+
+                hlsInstance.on(Hls.Events.ERROR, function(event, data) {
+                    console.error('HLS Error:', data);
+                    if (data.fatal) {
+                        switch(data.type) {
+                            case Hls.ErrorTypes.NETWORK_ERROR:
+                                console.log('Network error, trying to recover...');
+                                hlsInstance.startLoad();
+                                break;
+                            case Hls.ErrorTypes.MEDIA_ERROR:
+                                console.log('Media error, trying to recover...');
+                                hlsInstance.recoverMediaError();
+                                break;
+                            default:
+                                console.log('Fatal error, destroying HLS instance');
+                                hlsInstance.destroy();
+                                break;
+                        }
+                    }
+                });
+
+            } else if (video.canPlayType('application/vnd.apple.mpegurl')) {
+            } else if (video.canPlayType('video/mp2t')) {
+            } else if (video.canPlayType('video/mp4')) {
+            } else if (video.canPlayType('application/x-mpegURL')) {
+                // Native HLS support (Safari)
+                video.src = streamUrl;
+                video.addEventListener('loadedmetadata', function() {
+                    video.play().catch(e => {
+                        console.log('Autoplay prevented:', e);
+                    });
+                });
+            } else {
+                console.error('HLS is not supported in this browser');
+                alert('Your browser does not support HLS streaming. Please try a different browser.');
+            }
+        }
+
+        function initializeVideoPlayer(videoUrl) {
+            const video = document.getElementById('hlsPlayer');
+            
+            // Clean up previous instance
+            if (hlsInstance) {
+                hlsInstance.destroy();
+                hlsInstance = null;
+            }
+
+            // For regular video files (movies, series, highlights)
+            video.src = videoUrl;
+            video.load();
+            
+            video.addEventListener('loadedmetadata', function() {
+                video.play().catch(e => {
+                    console.log('Autoplay prevented:', e);
+                });
+            });
+
+            video.addEventListener('error', function(e) {
+                console.error('Video error:', e);
+                alert('Error loading video. Please try again.');
+            });
+        }
+
+        function updateQualitySelector() {
+            if (!hlsInstance) return;
+            
+            const qualitySelector = document.getElementById('qualitySelector');
+            const levels = hlsInstance.levels;
+            
+            // Clear existing options except Auto
+            qualitySelector.innerHTML = '<option value="-1">Auto Quality</option>';
+            
+            // Add quality levels
+            levels.forEach((level, index) => {
+                const option = document.createElement('option');
+                option.value = index;
+                option.textContent = `${level.height}p (${Math.round(level.bitrate / 1000)}kbps)`;
+                qualitySelector.appendChild(option);
+            });
+            
+            // Set current level
+            qualitySelector.value = hlsInstance.currentLevel;
+        }
+
+        // Payment System Functions
+        function showUpgradeModal() {
+            document.getElementById('upgradeModal').classList.remove('hidden');
+            updatePricingDisplay();
+        }
+
+        function closeUpgradeModal() {
+            document.getElementById('upgradeModal').classList.add('hidden');
+            resetPaymentForm();
+        }
+
+        function updatePricingDisplay() {
+            // Update all price displays
+            const price = planPrices[selectedPlan];
+            document.getElementById('bkashAmount').textContent = `৳${price}`;
+            document.getElementById('bkashAmountDetail').textContent = `৳${price}`;
+            document.getElementById('nagadAmount').textContent = `৳${price}`;
+            document.getElementById('nagadAmountDetail').textContent = `৳${price}`;
+            document.getElementById('bankAmount').textContent = `৳${price}`;
+        }
+
+        function selectPlan(plan) {
+            selectedPlan = plan;
+            
+            // Update plan selection UI
+            document.querySelectorAll('.pricing-plan').forEach(planEl => {
+                planEl.classList.remove('border-blue-500', 'bg-opacity-50');
+                planEl.classList.add('border-transparent');
+            });
+            
+            const selectedPlanEl = document.querySelector(`[data-plan="${plan}"]`);
+            selectedPlanEl.classList.add('border-blue-500', 'bg-opacity-50');
+            selectedPlanEl.classList.remove('border-transparent');
+            
+            updatePricingDisplay();
+        }
+
+        function selectPaymentMethod(method) {
+            selectedPaymentMethod = method;
+            
+            // Update payment method selection UI
+            document.querySelectorAll('.payment-method').forEach(methodEl => {
+                methodEl.classList.remove('selected');
+            });
+            
+            const selectedMethodEl = document.querySelector(`[data-method="${method}"]`);
+            selectedMethodEl.classList.add('selected');
+            
+            // Show payment instructions
+            document.getElementById('paymentInstructions').classList.remove('hidden');
+            
+            // Hide all instruction panels
+            document.querySelectorAll('.payment-instructions').forEach(panel => {
+                panel.classList.add('hidden');
+            });
+            
+            // Show selected method instructions
+            document.getElementById(`${method}Instructions`).classList.remove('hidden');
+        }
+
+        function processPayment(method, formData) {
+            // Simulate payment processing
+            const loadingBtn = document.querySelector(`#${method}Form button[type="submit"]`);
+            const originalText = loadingBtn.textContent;
+            
+            loadingBtn.textContent = 'Processing Payment...';
+            loadingBtn.disabled = true;
+            
+            // Simulate API call delay
+            setTimeout(() => {
+                // In a real application, you would send this data to your backend
+                console.log('Payment Data:', {
+                    method: method,
+                    plan: selectedPlan,
+                    amount: planPrices[selectedPlan],
+                    ...formData
+                });
+                
+                // Store payment data in Firebase (for demo purposes)
+                if (isFirebaseConnected) {
+                    const paymentRef = database.ref('payments').push();
+                    paymentRef.set({
+                        method: method,
+                        plan: selectedPlan,
+                        amount: planPrices[selectedPlan],
+                        timestamp: firebase.database.ServerValue.TIMESTAMP,
+                        status: 'pending',
+                        ...formData
+                    });
+                }
+                
+                // Show success modal
+                closeUpgradeModal();
+                showPaymentSuccess();
+                
+                // Activate premium
+                isPremiumUser = true;
+                updateUIForPremium();
+                
+                loadingBtn.textContent = originalText;
+                loadingBtn.disabled = false;
+            }, 2000);
+        }
+
+        function showPaymentSuccess() {
+            document.getElementById('paymentSuccessModal').classList.remove('hidden');
+        }
+
+        function closePaymentSuccess() {
+            document.getElementById('paymentSuccessModal').classList.add('hidden');
+        }
+
+        function updateUIForPremium() {
+            // Update upgrade button
+            const upgradeBtn = document.getElementById('upgradeBtn');
+            upgradeBtn.innerHTML = '<i class="fas fa-crown mr-1"></i>Premium Active';
+            upgradeBtn.classList.remove('from-yellow-500', 'to-orange-500', 'hover:from-yellow-600', 'hover:to-orange-600');
+            upgradeBtn.classList.add('from-green-500', 'to-green-600', 'hover:from-green-600', 'hover:to-green-700');
+        }
+
+        function resetPaymentForm() {
+            selectedPaymentMethod = null;
+            document.getElementById('paymentInstructions').classList.add('hidden');
+            document.querySelectorAll('.payment-method').forEach(method => {
+                method.classList.remove('selected');
+            });
+            document.querySelectorAll('form').forEach(form => {
+                form.reset();
+            });
+        }
+
+        function setupEventListeners() {
+            // View toggle buttons
+            document.getElementById('gridViewBtn').addEventListener('click', () => {
+                currentView = 'grid';
+                updateViewButtons();
+                renderContent();
+            });
+
+            document.getElementById('listViewBtn').addEventListener('click', () => {
+                currentView = 'list';
+                updateViewButtons();
+                renderContent();
+            });
+
+            // Navigation menu listeners
+            document.getElementById('navChannels').addEventListener('click', (e) => {
+                e.preventDefault();
+                currentContent = 'channels';
+                updateNavigation();
+                renderContent();
+            });
+
+            document.getElementById('navMovies').addEventListener('click', (e) => {
+                e.preventDefault();
+                currentContent = 'movies';
+                updateNavigation();
+                renderContent();
+            });
+
+            document.getElementById('navSeries').addEventListener('click', (e) => {
+                e.preventDefault();
+                currentContent = 'series';
+                updateNavigation();
+                renderContent();
+            });
+
+            document.getElementById('navHighlights').addEventListener('click', (e) => {
+                e.preventDefault();
+                currentContent = 'highlights';
+                updateNavigation();
+                renderContent();
+            });
+
+            // Premium upgrade listeners
+            document.getElementById('upgradeBtn').addEventListener('click', showUpgradeModal);
+            document.getElementById('closeUpgrade').addEventListener('click', closeUpgradeModal);
+            document.getElementById('closeSuccessModal').addEventListener('click', closePaymentSuccess);
+
+            // Plan selection listeners
+            document.querySelectorAll('.pricing-plan').forEach(plan => {
+                plan.addEventListener('click', () => {
+                    selectPlan(plan.dataset.plan);
+                });
+            });
+
+            // Payment method selection listeners
+            document.querySelectorAll('.payment-method').forEach(method => {
+                method.addEventListener('click', () => {
+                    selectPaymentMethod(method.dataset.method);
+                });
+            });
+
+            // Payment form listeners
+            document.getElementById('bkashForm').addEventListener('submit', (e) => {
+                e.preventDefault();
+                const formData = new FormData(e.target);
+                processPayment('bkash', {
+                    phone: formData.get('phone'),
+                    transactionId: formData.get('transactionId')
+                });
+            });
+
+            document.getElementById('nagadForm').addEventListener('submit', (e) => {
+                e.preventDefault();
+                const formData = new FormData(e.target);
+                processPayment('nagad', {
+                    phone: formData.get('phone'),
+                    transactionId: formData.get('transactionId')
+                });
+            });
+
+            document.getElementById('bankForm').addEventListener('submit', (e) => {
+                e.preventDefault();
+                const formData = new FormData(e.target);
+                processPayment('bank', {
+                    accountNumber: formData.get('accountNumber'),
+                    transactionRef: formData.get('transactionRef'),
+                    bankName: formData.get('bankName')
+                });
+            });
+
+            // Modal controls
+            document.getElementById('closeModal').addEventListener('click', closeVideoModal);
+            document.getElementById('videoModal').addEventListener('click', (e) => {
+                if (e.target.id === 'videoModal') {
+                    closeVideoModal();
+                }
+            });
+
+            // Player controls
+            document.getElementById('qualitySelector').addEventListener('change', (e) => {
+                if (hlsInstance) {
+                    hlsInstance.currentLevel = parseInt(e.target.value);
+                }
+            });
+
+            // Play/Pause button
+            document.getElementById('playPauseBtn').addEventListener('click', () => {
+                const video = document.getElementById('hlsPlayer');
+                const btn = document.getElementById('playPauseBtn');
+                if (video.paused) {
+                    video.play();
+                    btn.innerHTML = '<i class="fas fa-pause"></i>';
+                } else {
+                    video.pause();
+                    btn.innerHTML = '<i class="fas fa-play"></i>';
+                }
+            });
+
+            // Volume controls
+            document.getElementById('volumeBtn').addEventListener('click', () => {
+                const video = document.getElementById('hlsPlayer');
+                const btn = document.getElementById('volumeBtn');
+                const slider = document.getElementById('volumeSlider');
+                
+                video.muted = !video.muted;
+                if (video.muted) {
+                    btn.innerHTML = '<i class="fas fa-volume-mute"></i>';
+                    slider.value = 0;
+                } else {
+                    btn.innerHTML = '<i class="fas fa-volume-up"></i>';
+                    slider.value = video.volume * 100;
+                }
+            });
+
+            document.getElementById('volumeSlider').addEventListener('input', (e) => {
+                const video = document.getElementById('hlsPlayer');
+                const btn = document.getElementById('volumeBtn');
+                const volume = e.target.value / 100;
+                
+                video.volume = volume;
+                video.muted = volume === 0;
+                
+                if (volume === 0) {
+                    btn.innerHTML = '<i class="fas fa-volume-mute"></i>';
+                } else if (volume < 0.5) {
+                    btn.innerHTML = '<i class="fas fa-volume-down"></i>';
+                } else {
+                    btn.innerHTML = '<i class="fas fa-volume-up"></i>';
+                }
+            });
+
+            // Speed control
+            document.getElementById('speedSelector').addEventListener('change', (e) => {
+                const video = document.getElementById('hlsPlayer');
+                video.playbackRate = parseFloat(e.target.value);
+            });
+
+            // Picture in Picture
+            document.getElementById('pipBtn').addEventListener('click', async () => {
+                const video = document.getElementById('hlsPlayer');
+                try {
+                    if (document.pictureInPictureElement) {
+                        await document.exitPictureInPicture();
+                    } else {
+                        await video.requestPictureInPicture();
+                    }
+                } catch (error) {
+                    console.log('PiP not supported:', error);
+                }
+            });
+
+            // Share functionality
+            document.getElementById('shareBtn').addEventListener('click', () => {
+                if (navigator.share) {
+                    navigator.share({
+                        title: 'Global TV - Live Streaming',
+                        text: 'Watch live TV channels on Global TV',
+                        url: window.location.href
+                    });
+                } else {
+                    // Fallback - copy to clipboard
+                    navigator.clipboard.writeText(window.location.href);
+                    alert('Link copied to clipboard!');
+                }
+            });
+
+            // Favorite functionality
+            document.getElementById('favoriteBtn').addEventListener('click', () => {
+                const btn = document.getElementById('favoriteBtn');
+                const isFavorited = btn.innerHTML.includes('fas');
+                
+                if (isFavorited) {
+                    btn.innerHTML = '<i class="far fa-heart"></i>';
+                    btn.classList.remove('text-yellow-400');
+                    btn.classList.add('hover:text-yellow-400');
+                } else {
+                    btn.innerHTML = '<i class="fas fa-heart"></i>';
+                    btn.classList.add('text-yellow-400');
+                    btn.classList.remove('hover:text-yellow-400');
+                }
+            });
+
+            // Theater mode
+            document.getElementById('theaterModeBtn').addEventListener('click', () => {
+                const container = document.getElementById('playerContainer');
+                const btn = document.getElementById('theaterModeBtn');
+                
+                if (container.classList.contains('max-w-6xl')) {
+                    container.classList.remove('max-w-6xl');
+                    container.classList.add('max-w-full', 'h-full');
+                    btn.innerHTML = '<i class="fas fa-compress-arrows-alt"></i>';
+                } else {
+                    container.classList.add('max-w-6xl');
+                    container.classList.remove('max-w-full', 'h-full');
+                    btn.innerHTML = '<i class="fas fa-expand-arrows-alt"></i>';
+                }
+            });
+
+            // Fullscreen
+            document.getElementById('fullscreenBtn').addEventListener('click', () => {
+                const video = document.getElementById('hlsPlayer');
+                if (video.requestFullscreen) {
+                    video.requestFullscreen();
+                } else if (video.webkitRequestFullscreen) {
+                    video.webkitRequestFullscreen();
+                } else if (video.msRequestFullscreen) {
+                    video.msRequestFullscreen();
+                }
+            });
+
+            // Video event listeners
+            const video = document.getElementById('hlsPlayer');
+            
+            video.addEventListener('loadstart', () => {
+                document.getElementById('loadingIndicator').classList.remove('hidden');
+            });
+            
+            video.addEventListener('canplay', () => {
+                document.getElementById('loadingIndicator').classList.add('hidden');
+            });
+            
+            video.addEventListener('waiting', () => {
+                document.getElementById('loadingIndicator').classList.remove('hidden');
+            });
+            
+            video.addEventListener('playing', () => {
+                document.getElementById('loadingIndicator').classList.add('hidden');
+            });
+
+            // Update stream stats periodically
+            setInterval(updateStreamStats, 5000);
+
+            // Sign in modal
+            document.getElementById('signInBtn').addEventListener('click', showSignInModal);
+            document.getElementById('closeSignIn').addEventListener('click', closeSignInModal);
+            document.getElementById('signInForm').addEventListener('submit', handleSignIn);
+
+            // Keyboard shortcuts
+            document.addEventListener('keydown', (e) => {
+                if (e.key === 'Escape') {
+                    closeVideoModal();
+                    closeSignInModal();
+                    closeUpgradeModal();
+                    closePaymentSuccess();
+                }
+            });
+
+            // Initialize default plan selection
+            selectPlan('yearly');
+        }
+
+        function updateViewButtons() {
+            const gridBtn = document.getElementById('gridViewBtn');
+            const listBtn = document.getElementById('listViewBtn');
+
+            if (currentView === 'grid') {
+                gridBtn.className = 'px-3 py-1 rounded bg-blue-600 text-white transition-all';
+                listBtn.className = 'px-3 py-1 rounded text-gray-300 hover:text-white transition-all';
+            } else {
+                gridBtn.className = 'px-3 py-1 rounded text-gray-300 hover:text-white transition-all';
+                listBtn.className = 'px-3 py-1 rounded bg-blue-600 text-white transition-all';
+            }
+        }
+
+        function updateNavigation() {
+            const navItems = ['navChannels', 'navMovies', 'navSeries', 'navHighlights'];
+            const activeContent = {
+                'channels': 'navChannels',
+                'movies': 'navMovies', 
+                'series': 'navSeries',
+                'highlights': 'navHighlights'
+            };
+
+            navItems.forEach(navId => {
+                const element = document.getElementById(navId);
+                if (navId === activeContent[currentContent]) {
+                    element.className = 'text-blue-400 font-semibold';
+                } else {
+                    element.className = 'text-gray-300 hover:text-white';
+                }
+            });
+        }
+
+        function showSignInModal() {
+            document.getElementById('signInModal').classList.remove('hidden');
+        }
+
+        function closeSignInModal() {
+            document.getElementById('signInModal').classList.add('hidden');
+        }
+
+        function handleSignIn(e) {
+            e.preventDefault();
+            isSignedIn = true;
+            document.getElementById('signInBtn').textContent = 'Account';
+            closeSignInModal();
+            alert('Successfully signed in! You can now upgrade to premium for full access.');
+        }
+
+        function closeVideoModal() {
+            // Track viewer leave
+            if (window.currentPlayingContent) {
+                trackViewerLeave(window.currentPlayingContent.id, window.currentPlayingContent.type);
+                window.currentPlayingContent = null;
+            }
+
+            document.getElementById('videoModal').classList.add('hidden');
+            
+            // Stop and cleanup HLS player
+            if (hlsInstance) {
+                hlsInstance.destroy();
+                hlsInstance = null;
+            }
+            
+            const video = document.getElementById('hlsPlayer');
+            video.pause();
+            video.src = '';
+            video.load();
+        }
+
+        function updateStreamStats() {
+            if (!hlsInstance) return;
+            
+            const video = document.getElementById('hlsPlayer');
+            const currentLevel = hlsInstance.levels[hlsInstance.currentLevel];
+            
+            if (currentLevel) {
+                // Update resolution
+                document.getElementById('currentResolution').textContent = `${currentLevel.width}x${currentLevel.height}`;
+                
+                // Update bitrate
+                const bitrateMbps = (currentLevel.bitrate / 1000000).toFixed(1);
+                document.getElementById('currentBitrate').textContent = `${bitrateMbps} Mbps`;
+                
+                // Update stream stats in controls
+                const bufferLength = video.buffered.length > 0 ? video.buffered.end(0) - video.currentTime : 0;
+                const bufferPercent = Math.min(100, (bufferLength / 30) * 100).toFixed(0);
+                document.getElementById('streamStats').textContent = `${currentLevel.height}p • ${bitrateMbps} Mbps • Buffer: ${bufferPercent}%`;
+                
+                // Update connection quality indicator
+                updateConnectionQuality(currentLevel.bitrate);
+            }
+            
+            // Update viewer count (simulated)
+            const viewerCount = document.getElementById('viewerCount');
+            const currentCount = parseInt(viewerCount.textContent.replace(',', ''));
+            const variation = Math.floor(Math.random() * 20) - 10;
+            const newCount = Math.max(1000, currentCount + variation);
+            viewerCount.textContent = newCount.toLocaleString();
+            
+            // Update stream uptime (simulated)
+            const uptimeElement = document.getElementById('streamUptime');
+            const currentUptime = uptimeElement.textContent;
+            const [hours, minutes] = currentUptime.split('h ')[0] === currentUptime ? 
+                [0, parseInt(currentUptime.split('m')[0])] : 
+                [parseInt(currentUptime.split('h')[0]), parseInt(currentUptime.split('h ')[1].split('m')[0])];
+            
+            const totalMinutes = hours * 60 + minutes + 1;
+            const newHours = Math.floor(totalMinutes / 60);
+            const newMinutes = totalMinutes % 60;
+            uptimeElement.textContent = `${newHours}h ${newMinutes}m`;
+        }
+
+        function updateConnectionQuality(bitrate) {
+            const qualityElement = document.getElementById('connectionQuality');
+            const bars = qualityElement.querySelectorAll('div');
+            let quality = 'Poor';
+            let activeBarCount = 1;
+            
+            if (bitrate > 4000000) { // > 4 Mbps
+                quality = 'Excellent';
+                activeBarCount = 4;
+            } else if (bitrate > 2000000) { // > 2 Mbps
+                quality = 'Good';
+                activeBarCount = 3;
+            } else if (bitrate > 1000000) { // > 1 Mbps
+                quality = 'Fair';
+                activeBarCount = 2;
+            }
+            
+            bars.forEach((bar, index) => {
+                if (index < activeBarCount) {
+                    bar.className = 'w-1 h-3 bg-green-500 rounded';
+                } else {
+                    bar.className = 'w-1 h-3 bg-gray-400 rounded';
+                }
+            });
+            
+            qualityElement.querySelector('span').textContent = quality;
+        }
+
+        // Cleanup on page unload
+        window.addEventListener('beforeunload', () => {
+            if (hlsInstance) {
+                hlsInstance.destroy();
+            }
+        });
+    </script>
+<script>(function(){function c(){var b=a.contentDocument||a.contentWindow.document;if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'97593b7867f3f257',t:'MTc1NjI3MzIwNy4wMDAwMDA='};var a=document.createElement('script');a.nonce='';a.src='/cdn-cgi/challenge-platform/scripts/jsd/main.js';document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script></body>
+</html>
